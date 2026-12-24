@@ -1084,6 +1084,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
         }
 
         if ((mObservation != null) && (mObsJson == null)) {
+            BaseFragmentActivity.safeUnregisterReceiver(mObservationReceiver, getActivity());
             mObservationReceiver = new ObservationReceiver();
             IntentFilter filter = new IntentFilter(INaturalistService.ACTION_OBSERVATION_RESULT + mObservation.id);
             Logger.tag(TAG).info("Registering ACTION_OBSERVATION_RESULT");
@@ -1128,6 +1129,11 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
     @Override
     public void onDestroy() {
         if ((mCursor != null) && (!mCursor.isClosed())) mCursor.close();
+
+        // Bridge keeps the saved state (including the full observation JSON) in memory and on disk until told
+        // otherwise. It's only needed if this screen is going to be re-created - when the user swiped away from
+        // this observation, it will simply be loaded again.
+        if (isRemoving() || ((getActivity() != null) && getActivity().isFinishing())) Bridge.clear(this);
 
         super.onDestroy();
     }
@@ -2778,6 +2784,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
 
             // Re-download the observation JSON so we'll refresh the annotations
 
+            BaseFragmentActivity.safeUnregisterReceiver(mObservationReceiver, getActivity());
             mObservationReceiver = new ObservationReceiver();
             IntentFilter filter = new IntentFilter(INaturalistService.ACTION_OBSERVATION_RESULT + mObservation.id);
             Logger.tag(TAG).info("Registering ACTION_OBSERVATION_RESULT");
@@ -3566,7 +3573,13 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
             }
         } if (requestCode == NEW_ID_REQUEST_CODE) {
     		if (resultCode == Activity.RESULT_OK) {
-
+                int identifiedObsId = data.getIntExtra(IdentificationActivity.OBSERVATION_ID, 0);
+                if ((mObservation == null) || (mObservation.id == null) || ((identifiedObsId != 0) && (identifiedObsId != mObservation.id))) {
+                    // Never add the ID to an observation other than the one it was chosen for
+                    Logger.tag(TAG).error("onActivityResult - ID was chosen for a different observation: " + identifiedObsId);
+                    Toast.makeText(getActivity(), R.string.could_not_add_identification, Toast.LENGTH_LONG).show();
+                    return;
+                }
 
     			// Add the ID
     			final Integer taxonId = data.getIntExtra(IdentificationActivity.TAXON_ID, 0);
@@ -3603,6 +3616,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
 
                         // Refresh the comment/id list
                         mReloadTaxon = true;
+                        if (mObservationReceiver == null) mObservationReceiver = new ObservationReceiver();
                         IntentFilter filter = new IntentFilter(INaturalistService.ACTION_OBSERVATION_RESULT + mObservation.id);
                         BaseFragmentActivity.safeRegisterReceiver(mObservationReceiver, filter, getActivity());
 

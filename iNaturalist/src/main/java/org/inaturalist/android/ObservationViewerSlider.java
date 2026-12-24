@@ -43,21 +43,36 @@ public class ObservationViewerSlider extends AppCompatActivity {
     private static final int OBS_RESULTS_BUFFER = 5;
     private INaturalistApp mApp;
 
-    @Override
-    public void onPause() {
-        super.onPause();
-        if (mPagerAdapter != null) {
-            mPagerAdapter.onPause();
+    // A result (e.g. a new ID) that arrived before the fragment it's meant for was ready
+    private PendingResult mPendingResult;
+
+    private static class PendingResult {
+        final int requestCode;
+        final int resultCode;
+        final Intent data;
+
+        PendingResult(int requestCode, int resultCode, Intent data) {
+            this.requestCode = requestCode;
+            this.resultCode = resultCode;
+            this.data = data;
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        if (mPagerAdapter != null) {
+            mPagerAdapter.destroy();
+        }
+
+        super.onDestroy();
+    }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
 
         if (mPagerAdapter != null) {
-            mPagerAdapter.onResume();
+            mPagerAdapter.saveResults(outState);
         }
     }
 
@@ -70,7 +85,7 @@ public class ObservationViewerSlider extends AppCompatActivity {
 
         // Instantiate a ViewPager and a PagerAdapter.
         mPager = (ViewPager) findViewById(R.id.pager);
-        mPagerAdapter = new ScreenSlidePagerAdapter(getSupportFragmentManager());
+        mPagerAdapter = new ScreenSlidePagerAdapter(getSupportFragmentManager(), savedInstanceState);
         mPager.setAdapter(mPagerAdapter);
         mPager.setCurrentItem(mLastPosition);
 
@@ -105,7 +120,14 @@ public class ObservationViewerSlider extends AppCompatActivity {
         int position = mPager.getCurrentItem();
         Fragment fragment = mFragmentsByPositions.get(position);
 
-        if (fragment == null) return;
+        if (fragment == null) {
+            // Android might destroy this screen in order to free memory while another one (e.g. ID suggestions) is
+            // on top of it. It's then re-created when returning here, and gets the result before the pager has
+            // its fragments - so hold on to that result until the fragment is ready.
+            Logger.tag(TAG).info("onActivityResult - fragment not ready yet: " + requestCode + ":" + resultCode);
+            mPendingResult = new PendingResult(requestCode, resultCode, data);
+            return;
+        }
 
         switch (requestCode) {
             // Just pass through these types of activity results
@@ -134,6 +156,17 @@ public class ObservationViewerSlider extends AppCompatActivity {
     }
 
 
+    private void deliverPendingResult() {
+        if (mPendingResult == null) return;
+
+        Fragment fragment = mFragmentsByPositions.get(mPager.getCurrentItem());
+        if ((fragment == null) || (!fragment.isResumed())) return;
+
+        PendingResult result = mPendingResult;
+        mPendingResult = null;
+        onActivityResult(result.requestCode, result.resultCode, result.data);
+    }
+
     private class ScreenSlidePagerAdapter extends FragmentStatePagerAdapter {
         private Cursor mCursor;
         private boolean mIsReadOnly;
@@ -147,30 +180,30 @@ public class ObservationViewerSlider extends AppCompatActivity {
         private GetAdditionalObsReceiver mGetAdditionalObsReceiver;
         private boolean mNoMoreObsLeft = false;
 
-        public void onPause() {
+        private boolean mResultsAdded = false;
+
+        // The receivers are registered once, when this adapter is created. They must be unregistered when the
+        // activity is destroyed, since a registered receiver keeps the entire activity in memory.
+        public void destroy() {
             BaseFragmentActivity.safeUnregisterReceiver(mExploreResultsReceiver, ObservationViewerSlider.this);
             BaseFragmentActivity.safeUnregisterReceiver(mGetAdditionalObsReceiver, ObservationViewerSlider.this);
+            if (mCursor != null) mCursor.close();
         }
 
+        // Makes sure that the results loaded by this screen are still there if it's re-created (otherwise, the
+        // pager could end up on a different observation)
+        public void saveResults(Bundle outState) {
+            if (mObsResults == null) return;
 
-        public void onResume() {
-            if (mSearchFilters != null) {
-                mExploreResultsReceiver = new ExploreResultsReceiver();
-                IntentFilter filter = new IntentFilter();
-                filter.addAction(INaturalistService.EXPLORE_GET_OBSERVATIONS_RESULT);
-                BaseFragmentActivity.safeRegisterReceiver(mExploreResultsReceiver, filter, ObservationViewerSlider.this);
+            if (mResultsAdded) {
+                mApp.setServiceResult("observation_results", new JSONArray(mObsResults).toString());
+                mResultsAdded = false;
             }
-
-            if (!mIsReadOnly) {
-                mGetAdditionalObsReceiver = new GetAdditionalObsReceiver();
-                IntentFilter filter = new IntentFilter();
-                filter.addAction(INaturalistService.ACTION_GET_ADDITIONAL_OBS_RESULT);
-                BaseFragmentActivity.safeRegisterReceiver(mGetAdditionalObsReceiver, filter, ObservationViewerSlider.this);
-            }
+            outState.putInt("total_results", mTotalResults);
+            outState.putInt("results_page", mCurrentResultsPage);
         }
 
-
-        public ScreenSlidePagerAdapter(FragmentManager fm) {
+        public ScreenSlidePagerAdapter(FragmentManager fm, Bundle savedInstanceState) {
             super(fm);
 
 
@@ -229,8 +262,8 @@ public class ObservationViewerSlider extends AppCompatActivity {
                 } catch (JSONException e) {
                     e.printStackTrace();
                 }
-                mTotalResults = totalResults;
-                mCurrentResultsPage = resultsPage;
+                mTotalResults = savedInstanceState != null ? savedInstanceState.getInt("total_results", totalResults) : totalResults;
+                mCurrentResultsPage = savedInstanceState != null ? savedInstanceState.getInt("results_page", resultsPage) : resultsPage;
                 mSearchFilters = (ExploreSearchFilters) intent.getSerializableExtra("search_filters");
 
                 mExploreResultsReceiver = new ExploreResultsReceiver();
@@ -264,9 +297,24 @@ public class ObservationViewerSlider extends AppCompatActivity {
             }
             conditions += ") AND (is_deleted = 0 OR is_deleted is NULL)"; // Don't show deleted observations
 
+            if (mCursor != null) mCursor.close();
             mCursor = getContentResolver().query(Observation.CONTENT_URI, Observation.PROJECTION,
                     conditions, null, Observation.DEFAULT_SORT_ORDER);
 
+        }
+
+        @Override
+        public Object instantiateItem(ViewGroup container, int position) {
+            // Unlike getItem, this is also called for fragments that were restored after the activity was re-created
+            Fragment fragment = (Fragment) super.instantiateItem(container, position);
+            mFragmentsByPositions.put(position, fragment);
+            return fragment;
+        }
+
+        @Override
+        public void finishUpdate(ViewGroup container) {
+            super.finishUpdate(container);
+            if (mPendingResult != null) mPager.post(() -> deliverPendingResult());
         }
 
         @Override
@@ -330,7 +378,6 @@ public class ObservationViewerSlider extends AppCompatActivity {
                 }
             }
 
-            mFragmentsByPositions.put(position, fragment);
             return fragment;
         }
 
@@ -439,6 +486,7 @@ public class ObservationViewerSlider extends AppCompatActivity {
 
                 // Paginated results - append to old ones
                 mObsResults.addAll(resultsArray);
+                mResultsAdded = true;
                 mTotalResults = totalResults;
 
                 notifyDataSetChanged();

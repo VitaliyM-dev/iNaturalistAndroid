@@ -793,6 +793,14 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         mSyncRequested = false;
     }
 
+    @Override
+    protected void onDestroy() {
+        if (mObservationListAdapter != null) mObservationListAdapter.unregisterReceivers();
+        if (mObservationGridAdapter != null) mObservationGridAdapter.unregisterReceivers();
+
+        super.onDestroy();
+    }
+
     private void saveGridState() {
         // Save listview/gridview preferences
         SharedPreferences settings = mApp.getPrefs();
