@@ -41,6 +41,10 @@ public class ObservationGridAdapter extends ArrayAdapter<JSONObject> {
         mDimension = dimension;
     }
 
+    public boolean isShowing(List<JSONObject> items) {
+        return mItems == items;
+    }
+
     @Override
     public int getCount() {
         return mItems.size();

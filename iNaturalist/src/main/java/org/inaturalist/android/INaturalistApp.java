@@ -53,6 +53,7 @@ import org.inaturalist.android.INaturalistServiceImplementation.LoginType;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.PendingIntent;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -438,6 +439,41 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
 
     public Serializable getServiceResult(String key) {
     	return mServiceResults.get(key);
+    }
+
+
+    // When each observation was last changed on the server by the user (e.g. by adding an ID to it), so that
+    // Explore can tell which of its results are out of date
+    private final Map<Integer, Long> mObservationChanges = new HashMap<>();
+
+    public void setObservationChanged(int observationId) {
+        synchronized (mObservationChanges) {
+            mObservationChanges.put(observationId, System.currentTimeMillis());
+        }
+        LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(INaturalistService.OBSERVATION_CHANGED));
+    }
+
+    // Returns observation ID -> time of change
+    public Map<Integer, Long> getObservationChangesSince(long time) {
+        Map<Integer, Long> changes = new HashMap<>();
+        synchronized (mObservationChanges) {
+            for (Map.Entry<Integer, Long> change : mObservationChanges.entrySet()) {
+                if (change.getValue() > time) changes.put(change.getKey(), change.getValue());
+            }
+        }
+        return changes;
+    }
+
+    // The iNat servers cache every Explore URL (map tiles for an hour, results for 5 minutes). Adding this
+    // to the URLs, and renewing it when fresh results are needed, skips whatever was cached until then.
+    // It's saved, since the old responses might still be cached after the app restarts.
+    public String getExploreCacheParam() {
+        long key = getPrefs().getLong("explore_cache_key", 0);
+        return key == 0 ? "" : "&cache_key=" + key;
+    }
+
+    public void renewExploreCacheKey() {
+        getPrefs().edit().putLong("explore_cache_key", System.currentTimeMillis()).apply();
     }
 
 

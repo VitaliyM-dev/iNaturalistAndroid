@@ -5,6 +5,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.tinylog.Logger;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Map;
+import java.util.Set;
+
 public class ObservationUtils {
     private static final String TAG = "ObservationUtils";
 
@@ -137,6 +146,45 @@ public class ObservationUtils {
         }
 
         return results;
+    }
+
+    // Returns only the results that aren't in the current list yet (pages of results can overlap, if observations
+    // that came before them no longer match the search)
+    public static ArrayList<JSONObject> getNewObservations(List<JSONObject> observations, List<JSONObject> results) {
+        Set<Integer> ids = new HashSet<>();
+        for (JSONObject observation : observations) ids.add(observation.optInt("id"));
+
+        ArrayList<JSONObject> newObservations = new ArrayList<>();
+        for (JSONObject observation : results) {
+            if (ids.add(observation.optInt("id"))) newObservations.add(observation);
+        }
+        return newObservations;
+    }
+
+    // Updates a list of search results after some of its observations have changed: "current" has the up to date
+    // version of those that still match the search, and the rest of changedIds is removed. Returns how many
+    // were removed.
+    public static int updateChangedObservations(List<JSONObject> observations, Collection<Integer> changedIds, JSONArray current) {
+        Map<Integer, JSONObject> currentById = new HashMap<>();
+        for (int i = 0; i < current.length(); i++) {
+            JSONObject observation = current.optJSONObject(i);
+            if (observation != null) currentById.put(observation.optInt("id"), observation);
+        }
+
+        int removed = 0;
+        ListIterator<JSONObject> iterator = observations.listIterator();
+        while (iterator.hasNext()) {
+            int id = iterator.next().optInt("id");
+            if (!changedIds.contains(id)) continue;
+
+            if (currentById.containsKey(id)) {
+                iterator.set(currentById.get(id));
+            } else {
+                iterator.remove();
+                removed++;
+            }
+        }
+        return removed;
     }
 
     // Returns a minimal version of an observation JSON (used to lower memory usage)

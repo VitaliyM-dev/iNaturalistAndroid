@@ -305,6 +305,9 @@ public class INaturalistService extends IntentService {
     public static final String IDENTIFICATIONS_RESULT = "identifications_result";
     public static final String ANNOUNCEMENTS_RESULT = "announcements_result";
     public static final String EXPLORE_GET_OBSERVATIONS_RESULT = "explore_get_observations_result";
+    public static final String EXPLORE_REFRESH_OBSERVATIONS_RESULT = "explore_refresh_observations_result";
+    public static final String OBSERVATION_CHANGED = "observation_changed";
+    public static final String OBSERVATION_IDS = "observation_ids";
     public static final String EXPLORE_GET_SPECIES_RESULT = "explore_get_species_result";
     public static final String EXPLORE_GET_IDENTIFIERS_RESULT = "explore_get_identifiers_result";
     public static final String EXPLORE_GET_OBSERVERS_RESULT = "explore_get_observers_result";
@@ -566,6 +569,7 @@ public class INaturalistService extends IntentService {
     public static String ACTION_GET_USER_IDENTIFICATIONS = "get_user_identifications";
     public static String ACTION_GET_USER_UPDATES = "get_user_udpates";
     public static String ACTION_EXPLORE_GET_OBSERVATIONS = "explore_get_observations";
+    public static String ACTION_EXPLORE_REFRESH_OBSERVATIONS = "explore_refresh_observations";
     public static String ACTION_EXPLORE_GET_SPECIES = "explore_get_species";
     public static String ACTION_EXPLORE_GET_IDENTIFIERS = "explore_get_identifiers";
     public static String ACTION_EXPLORE_GET_OBSERVERS = "explore_get_observers";
