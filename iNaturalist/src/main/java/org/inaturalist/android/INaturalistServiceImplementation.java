@@ -108,6 +108,15 @@ public class INaturalistServiceImplementation {
     private static final int MAX_OBSVERATIONS_TO_REDOWNLOAD = 100; // Happens when user switches language and we need the new taxon name in that language
 
     private static final int HTTP_TOO_MANY_REQUESTS = 429;
+    private static final int MAX_RESULTS_PER_PAGE = 200;
+
+    // Actions that could change which searches an observation matches (or how it looks in the results)
+    private static final Set<String> OBSERVATION_CHANGING_ACTIONS = new HashSet<>(Arrays.asList(
+            ACTION_ADD_IDENTIFICATION, ACTION_AGREE_ID, ACTION_UPDATE_ID, ACTION_REMOVE_ID, ACTION_RESTORE_ID,
+            ACTION_FLAG_OBSERVATION_AS_CAPTIVE, ACTION_SET_ANNOTATION_VALUE,
+            ACTION_AGREE_DATA_QUALITY, ACTION_DISAGREE_DATA_QUALITY, ACTION_DELETE_DATA_QUALITY_VOTE,
+            ACTION_ID_CAN_BE_IMPROVED_VOTE, ACTION_ID_CANNOT_BE_IMPROVED_VOTE, ACTION_DELETE_ID_CAN_BE_IMPROVED_VOTE));
+
     private static final long[] ADD_ID_RETRY_DELAYS_MS = { 5000, 15000 };
 
     // Shared by all requests, since every client keeps its own connections and threads alive for minutes after its last use
@@ -1033,6 +1042,19 @@ public class INaturalistServiceImplementation {
                 reply.putExtra(UUID, uuid);
                 LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
 
+            } else if (action.equals(ACTION_EXPLORE_REFRESH_OBSERVATIONS)) {
+                // Returns only those of the given observations that (still) match the filters
+                ExploreSearchFilters filters = (ExploreSearchFilters) intent.getSerializableExtra(FILTERS);
+                ArrayList<Integer> ids = intent.getIntegerArrayListExtra(OBSERVATION_IDS);
+                BetterJSONObject observations = getExploreResults(null, filters, 1, MAX_RESULTS_PER_PAGE, null, ids);
+                observations = ObservationUtils.getMinimalObservationResults(observations);
+
+                Intent reply = new Intent(EXPLORE_REFRESH_OBSERVATIONS_RESULT);
+                mApp.setServiceResult(EXPLORE_REFRESH_OBSERVATIONS_RESULT, observations);
+                reply.putExtra(OBSERVATION_IDS, ids);
+                reply.putExtra(UUID, intent.getStringExtra(UUID));
+                LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
+
             } else if (action.equals(ACTION_ADD_COMMENT)) {
                 int observationId = intent.getIntExtra(OBSERVATION_ID, 0);
                 String body = intent.getStringExtra(COMMENT_BODY);
@@ -1578,6 +1600,11 @@ public class INaturalistServiceImplementation {
             mApp.setObservationIdBeingSynced(INaturalistApp.NO_OBSERVATION);
         } finally {
             mApp.setObservationIdBeingSynced(INaturalistApp.NO_OBSERVATION);
+
+            if (OBSERVATION_CHANGING_ACTIONS.contains(action)) {
+                int changedObservationId = intent.getIntExtra(OBSERVATION_ID, 0);
+                if (changedObservationId != 0) mApp.setObservationChanged(changedObservationId);
+            }
 
             if (mIsSyncing && !dontStopSync && (action.equals(ACTION_SYNC) || action.equals(ACTION_FIRST_SYNC) || action.equals(ACTION_PULL_OBSERVATIONS) || action.equals(ACTION_DELETE_OBSERVATIONS))) {
                 mIsSyncing = false;
@@ -4451,6 +4478,11 @@ public class INaturalistServiceImplementation {
     }
 
     private BetterJSONObject getExploreResults(String command, ExploreSearchFilters filters, int pageNumber, int pageSize, String orderBy) throws AuthenticationException {
+        return getExploreResults(command, filters, pageNumber, pageSize, orderBy, null);
+    }
+
+    // If observationIds isn't null, only those observations are searched
+    private BetterJSONObject getExploreResults(String command, ExploreSearchFilters filters, int pageNumber, int pageSize, String orderBy, List<Integer> observationIds) throws AuthenticationException {
         if (filters == null) return null;
 
         String url;
@@ -4479,6 +4511,9 @@ public class INaturalistServiceImplementation {
                     pageSize,
                     filters.toUrlQueryString());
         }
+
+        if (observationIds != null) url += "&id=" + StringUtils.join(observationIds, ",");
+        url += mApp.getExploreCacheParam();
 
         JSONArray json = get(url, false);
         if (json == null) return null;

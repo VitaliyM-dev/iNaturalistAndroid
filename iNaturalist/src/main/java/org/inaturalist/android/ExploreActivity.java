@@ -75,8 +75,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -96,6 +98,11 @@ public class ExploreActivity extends BaseFragmentActivity {
     public static final String ACTIVE_TAB = "active_tab";
 
     private static final float MY_LOCATION_ZOOM_LEVEL = 10;
+
+    // How long it takes the server until its search results and map tiles include a change to an observation
+    private static final long OBSERVATION_CHANGE_DELAY_MS = 2000;
+    private static final int MAX_OBSERVATIONS_TO_REFRESH = 200;
+    private static final int LOAD_MORE_THRESHOLD = 9;
     private static final String TAG = "ExploreActivity";
 
     private INaturalistApp mApp;
@@ -185,6 +192,19 @@ public class ExploreActivity extends BaseFragmentActivity {
     @State public SerializableJSONArray mAllAnnotations;
     private AnnotationsReceiver mAnnotationsReceiver;
     @State public String[] mLatestSearchUuid = { null, null, null, null };
+    // Whether the results being loaded should be added to the current ones, instead of replacing them
+    private boolean[] mAppendResults = { false, false, false, false };
+
+    // The time of the latest observation change (see INaturalistApp.setObservationChanged) that the map and
+    // the observations list already show
+    @State public long mMapChangesShown;
+    @State public long mListChangesShown;
+    private final Handler mChangesHandler = new Handler();
+    private final Runnable mShowObservationChanges = this::showObservationChanges;
+    private BroadcastReceiver mObservationChangedReceiver;
+    private BroadcastReceiver mRefreshedObservationsReceiver;
+    private String mRefreshUuid;
+    private long mRefreshedChangesTime;
 
     @Override
     protected void onStart() {
@@ -265,6 +285,7 @@ public class ExploreActivity extends BaseFragmentActivity {
 
         if (savedInstanceState == null) {
             mActiveViewType = VIEW_TYPE_OBSERVATIONS;
+            mMapChangesShown = mListChangesShown = System.currentTimeMillis();
 
             mTotalResults = new int[]{NOT_LOADED, NOT_LOADED, NOT_LOADED, NOT_LOADED};
             mResults = (List<JSONObject>[]) new List[]{null, null, null, null};
@@ -415,6 +436,9 @@ public class ExploreActivity extends BaseFragmentActivity {
         BaseFragmentActivity.safeUnregisterReceiver(mExploreResultsReceiver, this);
         BaseFragmentActivity.safeUnregisterReceiver(mLocationReceiver, this);
         BaseFragmentActivity.safeUnregisterReceiver(mAnnotationsReceiver, this);
+        BaseFragmentActivity.safeUnregisterReceiver(mObservationChangedReceiver, this);
+        BaseFragmentActivity.safeUnregisterReceiver(mRefreshedObservationsReceiver, this);
+        mChangesHandler.removeCallbacks(mShowObservationChanges);
 
         mLoadingNextResults = new boolean[]{false, false, false, false};
 
@@ -445,6 +469,17 @@ public class ExploreActivity extends BaseFragmentActivity {
         filter3.addAction(INaturalistService.GET_ALL_ATTRIBUTES_RESULT);
         BaseFragmentActivity.safeRegisterReceiver(mAnnotationsReceiver, filter3, this);
 
+        mObservationChangedReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                scheduleObservationChanges();
+            }
+        };
+        BaseFragmentActivity.safeRegisterReceiver(mObservationChangedReceiver, new IntentFilter(INaturalistService.OBSERVATION_CHANGED), this);
+
+        mRefreshedObservationsReceiver = new RefreshedObservationsReceiver();
+        BaseFragmentActivity.safeRegisterReceiver(mRefreshedObservationsReceiver, new IntentFilter(INaturalistService.EXPLORE_REFRESH_OBSERVATIONS_RESULT), this);
+
         if (mAllAnnotations == null) {
             Intent serviceIntent2 = new Intent(INaturalistService.ACTION_GET_ALL_ATTRIBUTES, null, ExploreActivity.this, INaturalistService.class);
             INaturalistService.callService(this, serviceIntent2);
@@ -460,6 +495,107 @@ public class ExploreActivity extends BaseFragmentActivity {
                 if ((!mLoadingNextResults[i]) && (mResults[i] == null)) {
                     loadNextResultsPage(i, true);
                 }
+            }
+        }
+
+        scheduleObservationChanges();
+    }
+
+    // Shows the changes that the user has made to observations (e.g. identified them) since the results were
+    // loaded, once the server had enough time to process them
+    private void scheduleObservationChanges() {
+        long latestChange = latestTime(mApp.getObservationChangesSince(Math.min(mMapChangesShown, mListChangesShown)), 0);
+        if (latestChange == 0) return;
+
+        long delay = latestChange + OBSERVATION_CHANGE_DELAY_MS - System.currentTimeMillis();
+        mChangesHandler.removeCallbacks(mShowObservationChanges);
+        mChangesHandler.postDelayed(mShowObservationChanges, Math.max(0, Math.min(delay, OBSERVATION_CHANGE_DELAY_MS)));
+    }
+
+    private static long latestTime(Map<Integer, Long> changes, long defaultTime) {
+        return changes.isEmpty() ? defaultTime : Collections.max(changes.values());
+    }
+
+    private void showObservationChanges() {
+        Map<Integer, Long> mapChanges = mApp.getObservationChangesSince(mMapChangesShown);
+        if (!mapChanges.isEmpty()) {
+            mMapChangesShown = latestTime(mapChanges, mMapChangesShown);
+            mApp.renewExploreCacheKey();
+            // In grid view, the map is refreshed once the user switches to it
+            if (mObservationsViewMode == OBSERVATIONS_VIEW_MODE_MAP) refreshTileOverlays();
+        }
+
+        Map<Integer, Long> listChanges = mApp.getObservationChangesSince(mListChangesShown);
+        if (listChanges.isEmpty()) return;
+        long changesTime = latestTime(listChanges, mListChangesShown);
+
+        List<JSONObject> observations = mResults[VIEW_TYPE_OBSERVATIONS];
+        if (observations == null) {
+            mListChangesShown = changesTime;
+            if (mLoadingNextResults[VIEW_TYPE_OBSERVATIONS]) {
+                // Already loading, but it might return results from before the change
+                mLoadingNextResults[VIEW_TYPE_OBSERVATIONS] = false;
+                loadNextResultsPage(VIEW_TYPE_OBSERVATIONS, true);
+            }
+            return;
+        }
+
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (JSONObject observation : observations) {
+            int id = observation.optInt("id");
+            if (listChanges.containsKey(id) && (ids.size() < MAX_OBSERVATIONS_TO_REFRESH)) ids.add(id);
+        }
+
+        if (ids.isEmpty()) {
+            mListChangesShown = changesTime;
+            return;
+        }
+
+        // Check only the changed observations, instead of reloading the results - it takes a single request no
+        // matter how many pages are loaded, and the list stays where the user left it
+        mRefreshUuid = UUID.randomUUID().toString();
+        mRefreshedChangesTime = changesTime;
+        Intent serviceIntent = new Intent(INaturalistService.ACTION_EXPLORE_REFRESH_OBSERVATIONS, null, this, INaturalistService.class);
+        serviceIntent.putExtra(INaturalistService.FILTERS, mSearchFilters);
+        serviceIntent.putIntegerArrayListExtra(INaturalistService.OBSERVATION_IDS, ids);
+        serviceIntent.putExtra(INaturalistService.UUID, mRefreshUuid);
+        INaturalistService.callService(this, serviceIntent);
+    }
+
+    private class RefreshedObservationsReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String uuid = intent.getStringExtra(INaturalistService.UUID);
+            if ((uuid == null) || !uuid.equals(mRefreshUuid)) return;
+            mRefreshUuid = null;
+
+            BetterJSONObject resultsObject = (BetterJSONObject) mApp.getServiceResult(intent.getAction());
+            SerializableJSONArray results = resultsObject != null ? resultsObject.getJSONArray("results") : null;
+            List<Integer> ids = intent.getIntegerArrayListExtra(INaturalistService.OBSERVATION_IDS);
+            List<JSONObject> observations = mResults[VIEW_TYPE_OBSERVATIONS];
+
+            // If the request failed, leave the list as it is - we'll try again the next time the user returns here
+            if ((results == null) || (ids == null) || (observations == null)) return;
+
+            mListChangesShown = mRefreshedChangesTime;
+
+            int removed = ObservationUtils.updateChangedObservations(observations, ids, results.getJSONArray());
+            if (mGridAdapter != null) mGridAdapter.notifyDataSetChanged();
+            if (removed == 0) return;
+
+            mTotalResults[VIEW_TYPE_OBSERVATIONS] = Math.max(observations.size(), mTotalResults[VIEW_TYPE_OBSERVATIONS] - removed);
+            refreshTabTitles();
+
+            // On the server, the rest of the results have moved up to fill the gap. Continue from the page that has
+            // the first result we don't have (the ones we already have are skipped when it's loaded).
+            mCurrentResultsPage[VIEW_TYPE_OBSERVATIONS] = observations.size() / INaturalistService.EXPLORE_DEFAULT_RESULTS_PER_PAGE;
+
+            if (mLoadingNextResults[VIEW_TYPE_OBSERVATIONS] || (mObservationsGrid.getLastVisiblePosition() >= observations.size() - LOAD_MORE_THRESHOLD)) {
+                mLoadingNextResults[VIEW_TYPE_OBSERVATIONS] = false; // Replaces the page that is being loaded (if any)
+                loadNextResultsPage(VIEW_TYPE_OBSERVATIONS, false);
+            }
+            if (observations.isEmpty() && !mLoadingNextResults[VIEW_TYPE_OBSERVATIONS] && (mObservationsViewMode == OBSERVATIONS_VIEW_MODE_GRID)) {
+                mObservationsGridEmpty.setVisibility(View.VISIBLE);
             }
         }
     }
@@ -739,7 +875,8 @@ public class ExploreActivity extends BaseFragmentActivity {
                 }
             }
 
-            if ((mCurrentResultsPage[index] <= 1) || (mResults[index] == null)) {
+            int added = resultsArray.size();
+            if (!mAppendResults[index] || (mResults[index] == null)) {
                 // Fresh results - overwrite old ones
                 mResults[index] = resultsArray;
                 mTotalResults[index] = totalResults;
@@ -751,7 +888,9 @@ public class ExploreActivity extends BaseFragmentActivity {
 
             } else {
                 // Paginated results - append to old ones
-                mResults[index].addAll(resultsArray);
+                List<JSONObject> newResults = index == VIEW_TYPE_OBSERVATIONS ? ObservationUtils.getNewObservations(mResults[index], resultsArray) : resultsArray;
+                mResults[index].addAll(newResults);
+                added = newResults.size();
                 mTotalResults[index] = totalResults;
 
                 saveListViewOffset(mObservationsGrid, VIEW_TYPE_OBSERVATIONS);
@@ -761,6 +900,11 @@ public class ExploreActivity extends BaseFragmentActivity {
             }
 
             refreshViewState();
+
+            if ((added < resultsArray.size()) && (added < LOAD_MORE_THRESHOLD)) {
+                // Most of this page was already in the list - there might not be enough new results to scroll through
+                loadNextResultsPage(index, false);
+            }
         }
     }
 
@@ -1162,7 +1306,7 @@ public class ExploreActivity extends BaseFragmentActivity {
             Runnable setObsInGrid = new Runnable() {
                 @Override
                 public void run() {
-                    if ((mGridAdapter != null) && (mCurrentResultsPage[VIEW_TYPE_OBSERVATIONS] > 1)) {
+                    if ((mGridAdapter != null) && mGridAdapter.isShowing(mResults[VIEW_TYPE_OBSERVATIONS])) {
                         // New results appended - don't reload the entire adapter
                         mGridAdapter.notifyDataSetChanged();
                     } else if (mObservationsGrid.getColumnWidth() > 0) {
@@ -1305,7 +1449,7 @@ public class ExploreActivity extends BaseFragmentActivity {
     private void refreshTileOverlays() {
         if ((mObservationsMap == null) || (mSearchFilters == null)) return;
 
-        final String query = mSearchFilters.toUrlQueryString();
+        final String query = mSearchFilters.toUrlQueryString() + mApp.getExploreCacheParam();
         if (query.equals(mTileOverlaysQuery)) return;
 
         if (mGridTileOverlay != null) mGridTileOverlay.remove();
@@ -1368,6 +1512,7 @@ public class ExploreActivity extends BaseFragmentActivity {
         }
 
         clearObservationsMap();
+        mRefreshUuid = null; // Belongs to the old results
 
         if (resetOffsets) {
             mListViewIndex = new ArrayList<>(Arrays.asList(0 ,0, 0, 0));
@@ -1391,6 +1536,7 @@ public class ExploreActivity extends BaseFragmentActivity {
 
         if (!mLoadingNextResults[resultsType] && ((resetResults) || (mResults[resultsType] == null) || (mResults[resultsType].size() < mTotalResults[resultsType]))) {
             mLoadingNextResults[resultsType] = true;
+            mAppendResults[resultsType] = !resetResults;
 
             String action = null;
             switch (resultsType) {
@@ -1699,7 +1845,7 @@ public class ExploreActivity extends BaseFragmentActivity {
 
         final UTFPosition position = new UTFPosition(zoom, latLng.latitude, latLng.longitude);
 
-        final String gridUrl = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/points/%d/%d/%d.grid.json?%s", zoom, position.getTilePositionX(), position.getTilePositionY(), mSearchFilters.toUrlQueryString());
+        final String gridUrl = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/points/%d/%d/%d.grid.json?%s", zoom, position.getTilePositionX(), position.getTilePositionY(), mSearchFilters.toUrlQueryString() + mApp.getExploreCacheParam());
 
         // Download the UTFGrid JSON for that tile
         new Thread(new Runnable() {
@@ -1782,6 +1928,9 @@ public class ExploreActivity extends BaseFragmentActivity {
             if (resultCode == RESULT_OK) {
                 // Update search filters and refresh results
                 mSearchFilters = (ExploreSearchFilters) data.getSerializableExtra(ExploreSearchActivity.SEARCH_FILTERS);
+
+                // The user asked for a new search - don't show cached results, even if the filters are the same
+                mApp.renewExploreCacheKey();
 
                 if (mMapReady) {
                     moveMapAccordingToSearchFilters();

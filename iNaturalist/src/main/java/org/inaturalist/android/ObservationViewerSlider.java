@@ -434,6 +434,7 @@ public class ObservationViewerSlider extends AppCompatActivity {
                         Logger.tag(TAG).error(e);
                     }
                 }
+                resultsArray = ObservationUtils.getNewObservations(mObsResults, resultsArray);
 
                 Logger.tag(TAG).debug("ExploreResultsReceiver - ObservationViewerSlider - refreshing results: " + resultsArray.size());
 
