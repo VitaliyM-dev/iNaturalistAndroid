@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Bundle;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
@@ -228,9 +227,7 @@ public class MissionDetails extends AppCompatActivity implements AppBarLayout.On
                     Logger.tag(TAG).error(e);
                 }
 
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(obsUrl));
-                startActivity(i);
+                OriginalAppUtils.openLink(MissionDetails.this, obsUrl);
             }
         });
 

@@ -10,7 +10,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
-import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
@@ -402,9 +401,7 @@ public class LoginSignupActivity extends AppCompatActivity implements SignInTask
                     String inatNetwork = mApp.getInaturalistNetworkMember();
                     String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
 
-                    Intent i = new Intent(Intent.ACTION_VIEW);
-                    i.setData(Uri.parse(inatHost + "/forgot_password.mobile"));
-                    startActivity(i);
+                    OriginalAppUtils.openLink(LoginSignupActivity.this, inatHost + "/forgot_password.mobile");
 
                     AnalyticsClient.getInstance().logEvent(AnalyticsClient.EVENT_NAME_FORGOT_PASSWORD);
                 }

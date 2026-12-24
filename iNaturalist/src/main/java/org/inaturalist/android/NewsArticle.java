@@ -3,7 +3,6 @@ package org.inaturalist.android;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
@@ -151,9 +150,7 @@ public class NewsArticle extends AppCompatActivity {
                     Logger.tag(TAG).error(e);
                 }
 
-                Uri uri = Uri.parse(url);
-                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                NewsArticle.this.startActivity(intent);
+                OriginalAppUtils.openLink(NewsArticle.this, url);
                 return true;
             }
         };

@@ -43,15 +43,32 @@ public class OriginalAppUtils {
             "com.vivaldi.browser",
     };
 
+    /** Opens an observation page, letting the user pick which app opens it */
+    public static void openObservationInOriginalApp(Context context, int observationId) {
+        openLink(context, INaturalistService.HOST + "/observations/" + observationId);
+    }
+
     /**
-     * Opens an observation page by always showing the app chooser, so the user can pick which app opens it
+     * Opens a link. For web links, this is done by always showing the app chooser, so the user can pick which app opens it
      * (iNaturalist, a browser, etc.). The list of apps is built by hand, because with a plain link intent
      * Android 12+ can skip the chooser and open the link straight in an app that is approved for the domain
      * (which, in this modded app, is the mod itself).
      */
-    public static void openObservationInOriginalApp(Context context, int observationId) {
-        Uri uri = Uri.parse(INaturalistService.HOST + "/observations/" + observationId);
+    public static void openLink(Context context, String url) {
+        Uri uri = Uri.parse(url.trim()).normalizeScheme();
+        if (uri.getScheme() == null) {
+            // e.g. "www.example.com"
+            uri = Uri.parse("https://" + url.trim());
+        }
+
         Intent viewIntent = new Intent(Intent.ACTION_VIEW, uri);
+
+        if (!uri.getScheme().equals("http") && !uri.getScheme().equals("https")) {
+            // Not a web link (e.g. an email address) - the list of browsers isn't relevant
+            startActivity(context, viewIntent);
+            return;
+        }
+
         viewIntent.addCategory(Intent.CATEGORY_BROWSABLE);
 
         PackageManager pm = context.getPackageManager();
@@ -66,11 +83,11 @@ public class OriginalAppUtils {
         browserProbe.addCategory(Intent.CATEGORY_BROWSABLE);
         addTargets(pm, browserProbe, viewIntent, targets, seenPackages);
 
-        // Original iNaturalist app: target its observation screen directly, because Android 12+ hides apps
-        // that aren't approved for the link's domain from the chooser
-        if (seenPackages.add(ORIGINAL_PACKAGE)) {
+        // Original iNaturalist app: for observation links, target its observation screen directly, because
+        // Android 12+ hides apps that aren't approved for the link's domain from the chooser
+        if (url.startsWith(INaturalistService.HOST + "/observations/") && seenPackages.add(ORIGINAL_PACKAGE)) {
             Intent originalApp = new Intent(viewIntent);
-            originalApp.setComponent(new ComponentName(ORIGINAL_PACKAGE, ORIGINAL_PACKAGE + ".ObservationViewerActivity"));
+            originalApp.setComponent(new ComponentName(ORIGINAL_PACKAGE, ORIGINAL_PACKAGE + ".ObservationViewerSlider"));
             targets.add(originalApp);
         }
 
@@ -98,8 +115,15 @@ public class OriginalAppUtils {
             }
         }
 
+        // Show the chooser even if there's only one app to pick
+        chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false);
+
+        startActivity(context, chooser);
+    }
+
+    private static void startActivity(Context context, Intent intent) {
         try {
-            context.startActivity(chooser);
+            context.startActivity(intent);
         } catch (ActivityNotFoundException e) {
             Logger.tag(TAG).warn("No app can open the link: " + e);
             Toast.makeText(context, R.string.original_inaturalist_not_installed, Toast.LENGTH_LONG).show();

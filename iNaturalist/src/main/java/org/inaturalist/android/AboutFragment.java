@@ -123,26 +123,22 @@ public class AboutFragment extends PreferenceFragmentCompat {
         });
 
         mDonate.setOnPreferenceClickListener(preference -> {
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(DONATION_URL));
-            startActivity(browserIntent);
+            OriginalAppUtils.openLink(getActivity(), DONATION_URL);
             return false;
         });
 
         mShop.setOnPreferenceClickListener(preference -> {
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(SHOP_URL));
-            startActivity(browserIntent);
+            OriginalAppUtils.openLink(getActivity(), SHOP_URL);
             return false;
         });
 
         mPrivacyPolicy.setOnPreferenceClickListener(preference -> {
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL));
-            startActivity(browserIntent);
+            OriginalAppUtils.openLink(getActivity(), PRIVACY_POLICY_URL);
             return false;
         });
 
         mTOS.setOnPreferenceClickListener(preference -> {
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(TOS_URL));
-            startActivity(browserIntent);
+            OriginalAppUtils.openLink(getActivity(), TOS_URL);
             return false;
         });
 

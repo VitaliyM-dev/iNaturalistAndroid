@@ -32,7 +32,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import android.text.Html;
 import android.text.Spannable;
 import android.text.TextPaint;
-import android.text.method.LinkMovementMethod;
 import android.text.style.URLSpan;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -164,7 +163,7 @@ public class GuideTaxonActivity extends AppCompatActivity {
             }
 
             textAttr.setText(Html.fromHtml(String.format(getResources().getString(R.string.text), textAttributions)));
-            textAttr.setMovementMethod(LinkMovementMethod.getInstance());
+            HtmlUtils.makeLinksClickable(textAttr);
 
             List<GuideTaxonPhotoXML> photos = mGuideTaxonXml.getPhotos();
             for (GuideTaxonPhotoXML photo : photos) {
@@ -176,7 +175,7 @@ public class GuideTaxonActivity extends AppCompatActivity {
 
 
             photosAttr.setText(Html.fromHtml(String.format(getResources().getString(R.string.photos), photosAttributions)));
-            photosAttr.setMovementMethod(LinkMovementMethod.getInstance());
+            HtmlUtils.makeLinksClickable(photosAttr);
 
 
             if ((photos.size() == 0) && (sections.size() == 0)) {
@@ -300,7 +299,7 @@ public class GuideTaxonActivity extends AppCompatActivity {
         if (defaultPhoto != null) {
             photoUrl = defaultPhoto.optString("medium_url");
             photosAttr.setText(Html.fromHtml(String.format(getString(R.string.photo), photoUrl, defaultPhoto.optString("attribution"))));
-            photosAttr.setMovementMethod(LinkMovementMethod.getInstance());
+            HtmlUtils.makeLinksClickable(photosAttr);
             stripUnderlines(photosAttr);
         } else {
             photosAttr.setVisibility(View.GONE);
@@ -354,9 +353,7 @@ public class GuideTaxonActivity extends AppCompatActivity {
                     Logger.tag(TAG).error(e);
                 }
 
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(obsUrl));
-                startActivity(i);
+                OriginalAppUtils.openLink(GuideTaxonActivity.this, obsUrl);
             }
         });
 
