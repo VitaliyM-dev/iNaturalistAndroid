@@ -54,8 +54,15 @@ public class ObservationGridAdapter extends ArrayAdapter<JSONObject> {
     @NotNull
     @Override
     public View getView(int position, View convertView, @NotNull ViewGroup parent) {
-        LayoutInflater inflater = (LayoutInflater) mContext.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-        final View view = inflater.inflate(R.layout.guide_taxon_item, parent, false);
+        final View view;
+        if (convertView != null) {
+            view = convertView;
+        } else {
+            LayoutInflater inflater = (LayoutInflater) mContext.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+            view = inflater.inflate(R.layout.guide_taxon_item, parent, false);
+            view.findViewById(R.id.taxon_photo).setLayoutParams(new RelativeLayout.LayoutParams(mDimension, mDimension));
+            view.findViewById(R.id.taxon_icon).setLayoutParams(new RelativeLayout.LayoutParams(mDimension, mDimension));
+        }
         boolean isLowMemory = mApp.isLowMemory();
         JSONObject item = mItems.get(position);
 
@@ -86,10 +93,9 @@ public class ObservationGridAdapter extends ArrayAdapter<JSONObject> {
         final ImageView taxonPic = view.findViewById(R.id.taxon_photo);
         final ImageView taxonIcon = view.findViewById(R.id.taxon_icon);
 
-        taxonPic.setLayoutParams(new RelativeLayout.LayoutParams(
-                mDimension, mDimension));
-        taxonIcon.setLayoutParams(new RelativeLayout.LayoutParams(
-                mDimension, mDimension));
+        // This view might have been used for another observation - make sure a photo that is still being
+        // downloaded for it won't show up here
+        Picasso.with(mContext).cancelRequest(taxonPic);
 
         int labelHeight = idName.getLayoutParams().height;
         Resources r = mContext.getResources();
@@ -151,8 +157,6 @@ public class ObservationGridAdapter extends ArrayAdapter<JSONObject> {
                             .into(taxonPic, new Callback() {
                                 @Override
                                 public void onSuccess() {
-                                    taxonPic.setLayoutParams(new RelativeLayout.LayoutParams(
-                                            mDimension, mDimension));
                                     taxonIcon.setVisibility(View.GONE);
                                     taxonPic.setVisibility(View.VISIBLE);
                                 }

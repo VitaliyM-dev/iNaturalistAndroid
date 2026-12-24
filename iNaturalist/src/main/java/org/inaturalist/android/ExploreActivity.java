@@ -49,6 +49,7 @@ import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.LatLngBounds;
+import com.google.android.gms.maps.model.TileOverlay;
 import com.google.android.gms.maps.model.TileOverlayOptions;
 import com.google.android.gms.maps.model.TileProvider;
 import com.google.android.gms.maps.model.UrlTileProvider;
@@ -130,6 +131,12 @@ public class ExploreActivity extends BaseFragmentActivity {
     private GridViewExtended mObservationsGrid;
     private ObservationGridAdapter mGridAdapter;
     private GoogleMap mObservationsMap;
+    // What refreshObservations() has already drawn on mObservationsMap (so it won't be drawn again)
+    private TileOverlay mGridTileOverlay;
+    private TileOverlay mPointTileOverlay;
+    private String mTileOverlaysQuery;
+    private GeoJsonLayer mPlaceLayer;
+    private JSONObject mPlaceLayerPlace;
     private MapCoordinatePopup mCoordinatePopup;
     private ViewGroup mObservationsMapContainer;
     private View mMapHide;
@@ -739,7 +746,7 @@ public class ExploreActivity extends BaseFragmentActivity {
 
                 if ((index == VIEW_TYPE_OBSERVATIONS) && ((mCurrentResultsPage[index] == 1)) && (mObservationsMap != null)) {
                     // New search - clear all observation markers on map
-                    mObservationsMap.clear();
+                    clearObservationsMap();
                 }
 
             } else {
@@ -1276,43 +1283,70 @@ public class ExploreActivity extends BaseFragmentActivity {
             addPlaceLayerToMap(mSearchFilters.place);
         }
 
-        if (mObservationsMap != null) {
-            // Set the tile overlay (for the taxon's observations map)
-            TileProvider gridTileProvider = new INatTileProvider(mApp, 256, 256) {
-                @Override
-                public URL getTileUrl(int x, int y, int zoom) {
-                    if ( zoom > 10 ) {
-                        return null;
-                    }
-                    String s = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/grid/%d/%d/%d.png?%s",
-                        zoom, x, y, mSearchFilters.toUrlQueryString());
-
-                    try {
-                        return new URL(s);
-                    } catch (MalformedURLException e) {
-                        throw new AssertionError(e);
-                    }
-                }
-            };
-            TileProvider pointTileProvider = new INatTileProvider(mApp, 256, 256) {
-                @Override
-                public URL getTileUrl(int x, int y, int zoom) {
-                    if ( zoom <= 10 ) {
-                        return null;
-                    }
-                    String s = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/points/%d/%d/%d.png?%s",
-                        zoom, x, y, mSearchFilters.toUrlQueryString());
-
-                    try {
-                        return new URL(s);
-                    } catch (MalformedURLException e) {
-                        throw new AssertionError(e);
-                    }
-                }
-            };
-            mObservationsMap.addTileOverlay(new TileOverlayOptions().transparency((float)0.25).tileProvider(gridTileProvider));
-            mObservationsMap.addTileOverlay(new TileOverlayOptions().tileProvider(pointTileProvider));
+        if (mObservationsViewMode == OBSERVATIONS_VIEW_MODE_MAP) {
+            refreshTileOverlays();
         }
+    }
+
+    // Clears the map, along with our references to whatever was drawn on it
+    private void clearObservationsMap() {
+        if (mObservationsMap != null) mObservationsMap.clear();
+
+        mGridTileOverlay = null;
+        mPointTileOverlay = null;
+        mTileOverlaysQuery = null;
+        mPlaceLayer = null;
+        mPlaceLayerPlace = null;
+    }
+
+    // Shows the observation tiles for the current search filters. This is called on every UI refresh, so
+    // it must not add the overlays again if they're already there - each overlay keeps on downloading and
+    // caching its own tiles for as long as it's on the map.
+    private void refreshTileOverlays() {
+        if ((mObservationsMap == null) || (mSearchFilters == null)) return;
+
+        final String query = mSearchFilters.toUrlQueryString();
+        if (query.equals(mTileOverlaysQuery)) return;
+
+        if (mGridTileOverlay != null) mGridTileOverlay.remove();
+        if (mPointTileOverlay != null) mPointTileOverlay.remove();
+        mTileOverlaysQuery = query;
+
+        // Set the tile overlay (for the taxon's observations map)
+        TileProvider gridTileProvider = new INatTileProvider(mApp, 256, 256) {
+            @Override
+            public URL getTileUrl(int x, int y, int zoom) {
+                if ( zoom > 10 ) {
+                    return null;
+                }
+                String s = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/grid/%d/%d/%d.png?%s",
+                    zoom, x, y, query);
+
+                try {
+                    return new URL(s);
+                } catch (MalformedURLException e) {
+                    throw new AssertionError(e);
+                }
+            }
+        };
+        TileProvider pointTileProvider = new INatTileProvider(mApp, 256, 256) {
+            @Override
+            public URL getTileUrl(int x, int y, int zoom) {
+                if ( zoom <= 10 ) {
+                    return null;
+                }
+                String s = String.format(Locale.ENGLISH, INaturalistService.API_HOST + "/points/%d/%d/%d.png?%s",
+                    zoom, x, y, query);
+
+                try {
+                    return new URL(s);
+                } catch (MalformedURLException e) {
+                    throw new AssertionError(e);
+                }
+            }
+        };
+        mGridTileOverlay = mObservationsMap.addTileOverlay(new TileOverlayOptions().transparency((float)0.25).tileProvider(gridTileProvider));
+        mPointTileOverlay = mObservationsMap.addTileOverlay(new TileOverlayOptions().tileProvider(pointTileProvider));
     }
 
     private void refreshMapType() {
@@ -1333,7 +1367,7 @@ public class ExploreActivity extends BaseFragmentActivity {
             mResults[i] = null;
         }
 
-        if (mObservationsMap != null) mObservationsMap.clear();
+        clearObservationsMap();
 
         if (resetOffsets) {
             mListViewIndex = new ArrayList<>(Arrays.asList(0 ,0, 0, 0));
@@ -1449,6 +1483,7 @@ public class ExploreActivity extends BaseFragmentActivity {
                         Logger.tag(TAG).debug("onMapReady");
 
                         mObservationsMap = googleMap;
+                        clearObservationsMap(); // Anything drawn so far belongs to the previous map instance (if any)
                         mCoordinatePopup = null; // Bound to the previous map instance (if any)
                         mObservationsMap.setOnMapClickListener(new GoogleMap.OnMapClickListener() {
                             @Override
@@ -1768,6 +1803,11 @@ public class ExploreActivity extends BaseFragmentActivity {
 	private void addPlaceLayerToMap(JSONObject place) {
         if (place == null) return;
         if (mObservationsMap == null) return;
+        if (place == mPlaceLayerPlace) return; // Already on the map
+
+        if (mPlaceLayer != null) mPlaceLayer.removeLayerFromMap();
+        mPlaceLayer = null;
+        mPlaceLayerPlace = place;
 
         GeoJsonLayer layer = getGeoJsonLayer(place.optJSONObject("geometry_geojson"));
         if (layer == null) return;
@@ -1776,6 +1816,7 @@ public class ExploreActivity extends BaseFragmentActivity {
         // so we'll be able to catch clicks on markers inside the polygons.
         layer.setPolygonsClickable(false);
         layer.addLayerToMap();
+        mPlaceLayer = layer;
     }
 
 

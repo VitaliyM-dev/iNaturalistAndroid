@@ -33,6 +33,7 @@ import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -70,6 +71,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.LocaleList;
+import android.os.SystemClock;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.text.TextUtilsCompat;
@@ -388,7 +390,7 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
     /* Used for accessing iNat service results - since passing large amounts of intent data
      * is impossible (for example, returning a huge list of projects/guides won't work via intents)
      */
-    private Map<String, Serializable> mServiceResults = new HashMap<String, Serializable>();
+    private Map<String, Serializable> mServiceResults = Collections.synchronizedMap(new HashMap<String, Serializable>());
 	private INotificationCallback mNotificationCallback;
 
     public void setServiceResult(String key, Serializable value) {
@@ -400,7 +402,8 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
     }
 
 
-    private Map<String, Bundle> mServiceParams = new HashMap<>();
+    // Written by the UI thread and read by the background workers
+    private Map<String, Bundle> mServiceParams = Collections.synchronizedMap(new HashMap<>());
 
     public void setServiceParams(String uuid, Bundle params) {
         mServiceParams.put(uuid,  params);
@@ -1419,13 +1422,27 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
     }
 
 
+    private static final long LOW_MEMORY_CHECK_INTERVAL_MS = 2000;
+    private boolean mIsLowMemory = false;
+    private long mLastLowMemoryCheck = 0;
+
+    // The actual check is expensive, while adapters call this for every row - so reuse the last result for a little while
+    public synchronized boolean isLowMemory() {
+        long now = SystemClock.elapsedRealtime();
+        if ((mLastLowMemoryCheck == 0) || (now - mLastLowMemoryCheck >= LOW_MEMORY_CHECK_INTERVAL_MS)) {
+            mIsLowMemory = checkLowMemory();
+            mLastLowMemoryCheck = now;
+        }
+        return mIsLowMemory;
+    }
+
     /**
      * Checks if either JVM or Native memory is running low
      *
      * TODO {@link ActivityManager#getMemoryInfo(ActivityManager.MemoryInfo)} specifically says not
      * to poll, which we are doing. This is pretty slow as it does IPC.
      */
-    public boolean isLowMemory() {
+    private boolean checkLowMemory() {
         Trace.beginSection("isLowMem");
 
         // Check JVM memory
