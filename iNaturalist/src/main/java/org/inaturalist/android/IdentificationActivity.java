@@ -42,8 +42,12 @@ public class IdentificationActivity extends AppCompatActivity {
 
     private ActionBar mTopActionBar;
     private EditText mRemarks;
-    private int mTaxonId = 0;
-    private String mIconicTaxonName;
+    @State public int mTaxonId = 0;
+    @State public String mIconicTaxonName;
+    @State public String mTaxonNameText;
+    @State public String mIdNameText;
+    @State public String mIdPicUrl;
+    @State public int mRankLevel = 100;
     private TextView mTaxonName;
     private TextView mIdName;
     private ImageView mIdPic;
@@ -127,6 +131,7 @@ public class IdentificationActivity extends AppCompatActivity {
             public void onClick(View v) {
                 Intent intent = new Intent();
                 Bundle bundle = new Bundle();
+                bundle.putInt(OBSERVATION_ID, mObsId);
                 bundle.putInt(TAXON_ID, mTaxonId);
                 bundle.putString(ID_REMARKS, mRemarks.getText().toString());
                 bundle.putString(SPECIES_GUESS, mIdName.getText().toString());
@@ -149,9 +154,20 @@ public class IdentificationActivity extends AppCompatActivity {
             }
         });
         
-        // When loaded for the first time - show the taxon search dialog
-        suggestId();
+        if (savedInstanceState == null) {
+            // When loaded for the first time - show the taxon search dialog
+            suggestId();
+        } else if (mTaxonId != 0) {
+            refreshTaxon();
+        }
+    }
 
+    // Shows the chosen taxon
+    private void refreshTaxon() {
+        mTaxonName.setText(mTaxonNameText);
+        mTaxonName.setTypeface(null, mRankLevel <= 20 ? Typeface.ITALIC : Typeface.NORMAL);
+        mIdName.setText(mIdNameText);
+        UrlImageViewHelper.setUrlDrawable(mIdPic, mIdPicUrl);
     }
 
     private void suggestId() {
@@ -195,17 +211,12 @@ public class IdentificationActivity extends AppCompatActivity {
             if (resultCode == RESULT_OK) {
                 mTaxonId = data.getIntExtra(TaxonSearchActivity.TAXON_ID, 0);
                 mIconicTaxonName = data.getStringExtra(TaxonSearchActivity.ICONIC_TAXON_NAME);
-                mTaxonName.setText(data.getStringExtra(TaxonSearchActivity.TAXON_NAME));
+                mTaxonNameText = data.getStringExtra(TaxonSearchActivity.TAXON_NAME);
                 mFromSuggestion = data.getBooleanExtra(TaxonSuggestionsActivity.FROM_SUGGESTION, false);
-
-                if (data.getIntExtra(TaxonSearchActivity.RANK_LEVEL, 100) <= 20) {
-                    mTaxonName.setTypeface(null, Typeface.ITALIC);
-                } else {
-                    mTaxonName.setTypeface(null, Typeface.NORMAL);
-                }
-
-                mIdName.setText(data.getStringExtra(TaxonSearchActivity.ID_NAME));
-                UrlImageViewHelper.setUrlDrawable(mIdPic, data.getStringExtra(TaxonSearchActivity.ID_PIC_URL));
+                mRankLevel = data.getIntExtra(TaxonSearchActivity.RANK_LEVEL, 100);
+                mIdNameText = data.getStringExtra(TaxonSearchActivity.ID_NAME);
+                mIdPicUrl = data.getStringExtra(TaxonSearchActivity.ID_PIC_URL);
+                refreshTaxon();
             } else {
                 if (mTaxonId == 0) {
                     // User never selected a taxon (even once) - close this window as well

@@ -132,10 +132,17 @@ class ObservationCursorAdapter extends SimpleCursorAdapter implements AbsListVie
 
         getPhotoInfo(true);
 
-        GetAdditionalObsReceiver mGetAdditionalObsReceiver = new GetAdditionalObsReceiver();
+        mGetAdditionalObsReceiver = new GetAdditionalObsReceiver();
         IntentFilter filter = new IntentFilter();
         filter.addAction(INaturalistService.ACTION_GET_ADDITIONAL_OBS_RESULT);
         BaseFragmentActivity.safeRegisterReceiver(mGetAdditionalObsReceiver, filter, mContext);
+    }
+
+    private GetAdditionalObsReceiver mGetAdditionalObsReceiver;
+
+    // Must be called when this adapter is no longer used, otherwise the receiver keeps the entire activity in memory
+    public void unregisterReceivers() {
+        BaseFragmentActivity.safeUnregisterReceiver(mGetAdditionalObsReceiver, mContext);
     }
 
     private class GetAdditionalObsReceiver extends BroadcastReceiver {
@@ -248,6 +255,8 @@ class ObservationCursorAdapter extends SimpleCursorAdapter implements AbsListVie
     }
 
     public void close() {
+        unregisterReceivers();
+
         Cursor c = getCursor();
         if (c != null) {
             c.close();

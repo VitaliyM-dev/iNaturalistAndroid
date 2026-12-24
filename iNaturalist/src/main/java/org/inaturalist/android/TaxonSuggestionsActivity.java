@@ -543,6 +543,7 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
             return;
         }
 
+        BaseFragmentActivity.safeUnregisterReceiver(mTaxonSuggestionsReceiver, this);
         mTaxonSuggestionsReceiver = new TaxonSuggestionsReceiver();
         IntentFilter filter = new IntentFilter(INaturalistService.ACTION_GET_TAXON_SUGGESTIONS_RESULT);
         BaseFragmentActivity.safeRegisterReceiver(mTaxonSuggestionsReceiver, filter, this);

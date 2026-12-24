@@ -378,4 +378,11 @@ public class ObservationSearchActivity extends AppCompatActivity implements Adap
 
         }
     }
+
+    @Override
+    protected void onDestroy() {
+        if (mObservationsAdapter instanceof ObservationCursorAdapter) ((ObservationCursorAdapter) mObservationsAdapter).unregisterReceivers();
+
+        super.onDestroy();
+    }
 }

@@ -31,6 +31,7 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -258,6 +259,27 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
             }
         });
 
+        // Bridge keeps the saved state of every screen, in memory and on disk, until it's explicitly cleared
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityDestroyed(@NonNull Activity activity) {
+                if (activity.isFinishing()) Bridge.clear(activity);
+            }
+
+            @Override
+            public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle savedInstanceState) { }
+            @Override
+            public void onActivityStarted(@NonNull Activity activity) { }
+            @Override
+            public void onActivityResumed(@NonNull Activity activity) { }
+            @Override
+            public void onActivityPaused(@NonNull Activity activity) { }
+            @Override
+            public void onActivityStopped(@NonNull Activity activity) { }
+            @Override
+            public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) { }
+        });
+
         Logger.tag(TAG).debug("onCreate");
 
         mAppStartTime = System.currentTimeMillis();
@@ -311,7 +333,7 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
         // Build a custom Picasso instance that uses more memory for image cache (50% of free memory
         // instead of the default 15%)
         Picasso picasso = new Picasso.Builder(getApplicationContext())
-                .memoryCache(new LruCache((int)(Runtime.getRuntime().maxMemory() * 0.5)))
+                .memoryCache(new LruCache((int)(Runtime.getRuntime().maxMemory() * 0.25)))
                 .build();
         Picasso.setSingletonInstance(picasso);
         //Picasso.with(getApplicationContext())
@@ -395,6 +417,23 @@ public class INaturalistApp extends MultiDexApplication implements OnMapsSdkInit
 
     public void setServiceResult(String key, Serializable value) {
     	mServiceResults.put(key,  value);
+    }
+
+    private static final int MAX_OBSERVATION_RESULTS = 10;
+    private final ArrayDeque<Integer> mObservationResultIds = new ArrayDeque<>();
+
+    // Shares the details of a single observation. Only the latest few are kept, as these can be quite large.
+    public synchronized void setObservationResult(int id, Observation observation, String json) {
+        setServiceResult(INaturalistService.ACTION_OBSERVATION_RESULT + id, observation);
+        setServiceResult(INaturalistService.OBSERVATION_JSON_RESULT + id, json);
+
+        mObservationResultIds.remove(id);
+        mObservationResultIds.addLast(id);
+        while (mObservationResultIds.size() > MAX_OBSERVATION_RESULTS) {
+            int oldId = mObservationResultIds.removeFirst();
+            mServiceResults.remove(INaturalistService.ACTION_OBSERVATION_RESULT + oldId);
+            mServiceResults.remove(INaturalistService.OBSERVATION_JSON_RESULT + oldId);
+        }
     }
 
     public Serializable getServiceResult(String key) {

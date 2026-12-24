@@ -1482,8 +1482,7 @@ public class INaturalistServiceImplementation {
                 String jsonString = observationJson != null ? observationJson.toString() : null;
                 Observation observation = observationJson == null ? null : new Observation(new BetterJSONObject(jsonString));
 
-                mApp.setServiceResult(ACTION_OBSERVATION_RESULT + id, observation);
-                mApp.setServiceResult(OBSERVATION_JSON_RESULT + id, observationJson != null ? jsonString : null);
+                mApp.setObservationResult(id, observation, jsonString);
                 reply.putExtra(IS_SHARED_ON_APP, true);
                 LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
 
