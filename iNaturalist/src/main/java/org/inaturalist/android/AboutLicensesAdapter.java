@@ -12,14 +12,12 @@ import java.util.List;
 
 public class AboutLicensesAdapter extends RecyclerView.Adapter<AboutLicensesAdapter.ViewHolder> {
     private static final String TAG = "AboutLicensesAdapter";
-    private final ActivityHelper mHelper;
     private List<License> mLicenses;
     private Context mContext;
 
     public AboutLicensesAdapter(Context context, List<License> licenses) {
         mLicenses = licenses;
         mContext = context;
-        mHelper = new ActivityHelper(context);
     }
 
     @NonNull
@@ -49,7 +47,7 @@ public class AboutLicensesAdapter extends RecyclerView.Adapter<AboutLicensesAdap
         holder.licenseLink.setVisibility(license.url != null ? View.VISIBLE : View.GONE);
 
         if (license.url != null) {
-            holder.licenseLink.setOnClickListener(v -> mHelper.openUrlInBrowser(license.url));
+            holder.licenseLink.setOnClickListener(v -> OriginalAppUtils.openLink(v.getContext(), license.url));
         }
     }
 

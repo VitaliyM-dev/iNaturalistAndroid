@@ -5,7 +5,6 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.AppCompatRadioButton;
@@ -83,9 +82,7 @@ public class NetworkSettings extends AppCompatActivity {
         mMoreInfo.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(getString(R.string.inat_network_info_url)));
-                startActivity(i);
+                OriginalAppUtils.openLink(NetworkSettings.this, getString(R.string.inat_network_info_url));
             }
         });
 

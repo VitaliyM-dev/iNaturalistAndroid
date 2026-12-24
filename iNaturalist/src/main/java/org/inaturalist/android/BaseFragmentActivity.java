@@ -9,7 +9,6 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.graphics.Point;
-import android.net.Uri;
 import android.os.Build;
 
 import android.content.BroadcastReceiver;
@@ -521,9 +520,7 @@ public class BaseFragmentActivity extends AppCompatActivity {
         findViewById(R.id.menu_help).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(getString(R.string.inat_help_url)));
-                startActivity(i);
+                OriginalAppUtils.openLink(BaseFragmentActivity.this, getString(R.string.inat_help_url));
             }
         });
 

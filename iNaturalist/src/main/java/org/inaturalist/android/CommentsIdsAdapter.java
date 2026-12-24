@@ -29,7 +29,6 @@ import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.text.Html;
@@ -502,9 +501,7 @@ public class CommentsIdsAdapter extends ArrayAdapter<BetterJSONObject> implement
 						String inatHost = app.getStringResourceByName("inat_host_" + inatNetwork);
 
 						String taxonUrl = String.format(Locale.ENGLISH, "%s/taxon_changes?taxon_id=%d&locale=%s", inatHost, item.getInt("taxon_id"), mApp.getPrefLocale());
-						Intent i = new Intent(Intent.ACTION_VIEW);
-						i.setData(Uri.parse(taxonUrl));
-						mContext.startActivity(i);
+						OriginalAppUtils.openLink(mContext, taxonUrl);
 					}
 				});
 

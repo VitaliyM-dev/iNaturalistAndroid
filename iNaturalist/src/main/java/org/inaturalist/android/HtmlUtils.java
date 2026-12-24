@@ -43,7 +43,6 @@ import io.noties.markwon.ext.tables.TableTheme;
 import io.noties.markwon.html.HtmlPlugin;
 import io.noties.markwon.image.ImagesPlugin;
 import io.noties.markwon.linkify.LinkifyPlugin;
-import me.saket.bettermovementmethod.BetterLinkMovementMethod;
 
 public class HtmlUtils {
     private static final String TAG = "HtmlUtils";
@@ -101,7 +100,27 @@ public class HtmlUtils {
 
         finalHtmlText = buffer;
 
-        BetterLinkMovementMethod linker = BetterLinkMovementMethod.newInstance();
+        makeLinksClickable(textView);
+
+        textView.setLinksClickable(clickable);
+
+        // Leaving this commented out in case it was doing something useful, but
+        // it was also making it impossible to select text
+        // textView.setFocusable(false);
+        markwon.setParsedMarkdown(textView, finalHtmlText);
+
+        if (!clickable) {
+            textView.setMovementMethod(null);
+        }
+    }
+
+    /**
+     * Makes the links in a text view respond to taps: @username mentions show the user's profile, and
+     * any other link lets the user pick which app opens it
+     */
+    public static void makeLinksClickable(TextView textView) {
+        Context context = textView.getContext();
+        SelectableLinkMovementMethod linker = new SelectableLinkMovementMethod();
         textView.setMovementMethod(linker);
         linker.setOnLinkClickListener((tv, url) -> {
             if (url.startsWith("@")) {
@@ -116,23 +135,11 @@ public class HtmlUtils {
                     e.printStackTrace();
                 }
 
-                return true;
-
             } else {
-                // Regular URL - use default action (e.g. open browser)
-                return false;
+                OriginalAppUtils.openLink(context, url);
             }
+
+            return true;
         });
-
-        textView.setLinksClickable(clickable);
-
-        // Leaving this commented out in case it was doing something useful, but
-        // it was also making it impossible to select text
-        // textView.setFocusable(false);
-        markwon.setParsedMarkdown(textView, finalHtmlText);
-
-        if (!clickable) {
-            textView.setMovementMethod(null);
-        }
     }
 }

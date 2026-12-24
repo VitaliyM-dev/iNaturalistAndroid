@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Bundle;
 import com.google.android.material.tabs.TabLayout;
 
@@ -804,9 +803,7 @@ public class TaxonActivity extends AppCompatActivity implements TaxonomyAdapter.
                 String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
 
                 String taxonUrl = String.format(Locale.ENGLISH, "%s/taxa/%d?locale=%s", inatHost, mTaxon.getInt("id"), mApp.getPrefLocale());
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(taxonUrl));
-                startActivity(i);
+                OriginalAppUtils.openLink(TaxonActivity.this, taxonUrl);
             }
         });
 
@@ -914,9 +911,7 @@ public class TaxonActivity extends AppCompatActivity implements TaxonomyAdapter.
                 String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
 
                 String taxonUrl = String.format(Locale.ENGLISH, "%s/taxon_changes?taxon_id=%d&locale=%s", inatHost, mTaxon.getInt("id"), mApp.getPrefLocale());
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(taxonUrl));
-                startActivity(i);
+                OriginalAppUtils.openLink(TaxonActivity.this, taxonUrl);
             }
         });
 

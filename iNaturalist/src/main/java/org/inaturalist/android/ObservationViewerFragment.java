@@ -914,8 +914,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
             String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
             String obsUrl = inatHost + "/observations/" + mObservation.id;
 
-            mHelper = new ActivityHelper(getActivity());
-            mHelper.openUrlInBrowser(obsUrl);
+            OriginalAppUtils.openLink(getActivity(), obsUrl);
         });
 
         WindowManager wm = (WindowManager) getActivity().getSystemService(Context.WINDOW_SERVICE);
@@ -2249,9 +2248,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
                 String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
 
                 String taxonUrl = String.format(Locale.ENGLISH, "%s/taxon_changes?taxon_id=%d&locale=%s", inatHost, mTaxon.optInt("id"), mApp.getPrefLocale());
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setData(Uri.parse(taxonUrl));
-                startActivity(i);
+                OriginalAppUtils.openLink(getActivity(), taxonUrl);
             }
         });
 
@@ -2369,13 +2366,7 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
                 nameView.setOnClickListener(v -> {
                     String inatNetwork = mApp.getInaturalistNetworkMember();
                     String inatHost = mApp.getStringResourceByName("inat_host_" + inatNetwork);
-                    Intent i1 = new Intent(Intent.ACTION_VIEW);
-                    i1.setData(Uri.parse(inatHost + "/observation_fields/" + fieldId));
-                    try {
-                        startActivity(i1);
-                    } catch (Exception e) {
-                        Logger.tag(TAG).error(e);
-                    }
+                    OriginalAppUtils.openLink(getActivity(), inatHost + "/observation_fields/" + fieldId);
                 });
             }
             row.addView(nameView);
@@ -2398,7 +2389,9 @@ public class ObservationViewerFragment extends Fragment implements AnnotationsAd
                 }
             } else if (valueTaxon == null) {
                 // Make links (e.g. a URL field) clickable
-                android.text.util.Linkify.addLinks(valueView, android.text.util.Linkify.WEB_URLS | android.text.util.Linkify.EMAIL_ADDRESSES);
+                if (android.text.util.Linkify.addLinks(valueView, android.text.util.Linkify.WEB_URLS | android.text.util.Linkify.EMAIL_ADDRESSES)) {
+                    HtmlUtils.makeLinksClickable(valueView);
+                }
             }
 
             if (valueTaxon != null) {
