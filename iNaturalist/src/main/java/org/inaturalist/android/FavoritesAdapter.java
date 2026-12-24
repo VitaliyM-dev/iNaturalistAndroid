@@ -85,7 +85,7 @@ public class FavoritesAdapter extends ArrayAdapter<BetterJSONObject> {
 			userNameText.setText(username);
 			Timestamp postDate = item.getTimestamp("created_at");
 
-			favDate.setText(CommentsIdsAdapter.formatIdDate(mContext, postDate, mObservation));
+			favDate.setText(CommentsIdsAdapter.formatIdDate(mContext, postDate));
 
             final ImageView userPic = (ImageView) view.findViewById(R.id.user_pic);
             boolean hasUserIcon = item.getJSONObject("user").has("user_icon_url") && !item.getJSONObject("user").isNull("user_icon_url");
