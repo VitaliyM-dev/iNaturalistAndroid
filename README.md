@@ -25,7 +25,7 @@ All of these show in the filter summary bar on the Explore screen, and **Reset f
   - DNA sequences are shown in a fixed-width font and collapsed; tap to expand.
   - Taxon values open the taxon, and field names open the field's page on the website.
   - Long-press a value to copy it.
-- The **full observed date and time** is always shown, including on obscured observations.
+- The **full observed date and time** is always shown, including on obscured observations. Comments and identifications there show their real dates too, not just the month.
 - An **Open with…** button opens the observation in the official iNaturalist app or in a browser.
 
 ### Maps and location
