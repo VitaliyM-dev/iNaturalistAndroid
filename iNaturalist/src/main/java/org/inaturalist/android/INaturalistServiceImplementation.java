@@ -107,6 +107,18 @@ public class INaturalistServiceImplementation {
 
     private static final int MAX_OBSVERATIONS_TO_REDOWNLOAD = 100; // Happens when user switches language and we need the new taxon name in that language
 
+    private static final int HTTP_TOO_MANY_REQUESTS = 429;
+    private static final long[] ADD_ID_RETRY_DELAYS_MS = { 5000, 15000 };
+
+    // Shared by all requests, since every client keeps its own connections and threads alive for minutes after its last use
+    private static final OkHttpClient sHttpClient = new OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(HTTP_CONNECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(HTTP_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(HTTP_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build();
+
     private final INaturalistApp mApp;
     private final Handler mHandler;
     private final Context mContext;
@@ -3297,7 +3309,27 @@ public class INaturalistServiceImplementation {
             e.printStackTrace();
         }
 
-        JSONArray arrayResult = post(API_HOST + "/identifications", params);
+        JSONArray result = null;
+        for (int attempt = 0; attempt <= ADD_ID_RETRY_DELAYS_MS.length; attempt++) {
+            mLastStatusCode = 0;
+            result = post(API_HOST + "/identifications", params);
+
+            // Only retry when the server explicitly turned us down for sending too many requests - after any
+            // other failure, the ID might have been saved already
+            if ((result != null) || (mLastStatusCode != HTTP_TOO_MANY_REQUESTS) || (attempt == ADD_ID_RETRY_DELAYS_MS.length)) break;
+
+            try {
+                Thread.sleep(ADD_ID_RETRY_DELAYS_MS[attempt]);
+            } catch (InterruptedException e) {
+                Logger.tag(TAG).error(e);
+                break;
+            }
+        }
+
+        if (result == null) {
+            Logger.tag(TAG).error("Could not add ID for observation " + observationId + " - status " + mLastStatusCode);
+            mHandler.post(() -> Toast.makeText(mContext.getApplicationContext(), R.string.could_not_add_identification, Toast.LENGTH_LONG).show());
+        }
     }
 
     // Updates a user's inat network settings
@@ -5867,13 +5899,6 @@ public class INaturalistServiceImplementation {
     }
 
     private JSONArray request(String url, String method, ArrayList<Pair<String, String>> params, JSONObject jsonContent, boolean authenticated, boolean useJWTToken, boolean allowAnonymousJWTToken) throws AuthenticationException {
-        OkHttpClient client = new OkHttpClient().newBuilder()
-                .followRedirects(true)
-                .followSslRedirects(true)
-                .connectTimeout(HTTP_CONNECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .writeTimeout(HTTP_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .readTimeout(HTTP_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .build();
         Request.Builder requestBuilder = new Request.Builder()
                 .addHeader("User-Agent", getUserAgent(mApp))
                 .addHeader("X-Installation-ID", mApp.getInstallationID())
@@ -5979,7 +6004,7 @@ public class INaturalistServiceImplementation {
             mLastResponseJson = null;
 
             Request request = requestBuilder.method(method, requestBody).build();
-            Response response = client.newCall(request).execute();
+            Response response = sHttpClient.newCall(request).execute();
 
             Logger.tag(TAG).debug("Response: " + response.code() + ": " + response.message());
 

@@ -907,6 +907,7 @@
     <string name="no_messages_found">No messages found.</string>
     <string name="send_a_message">Send a message</string>
     <string name="sending_message">Sending message...</string>
+    <string name="could_not_add_identification">Couldn\'t add your identification. Please try again in a minute.</string>
     <string name="could_not_send_message">Couldn\'t send message: %1$s</string>
     <string name="subject">Subject</string>
     <string name="body">Body</string>
