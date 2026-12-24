@@ -1,14 +1,20 @@
 package org.inaturalist.android;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Parcelable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.tinylog.Logger;
@@ -28,31 +34,16 @@ public class OriginalAppUtils {
     // project-wide search & replace of the package name doesn't change it to this mod's package.
     private static final String ORIGINAL_PACKAGE = "org.inaturalist" + ".android";
 
-    // Well-known apps to offer even if Android doesn't list them for the link
-    // (the chooser silently drops the ones that aren't installed)
-    private static final String[] KNOWN_PACKAGES = {
-            ORIGINAL_PACKAGE,
-            "com.android.chrome",
-            "org.mozilla.firefox",
-            "com.brave.browser",
-            "com.sec.android.app.sbrowser",
-            "com.microsoft.emmx",
-            "com.opera.browser",
-            "com.duckduckgo.mobile.android",
-            "org.mozilla.fenix",
-            "com.vivaldi.browser",
-    };
-
     /** Opens an observation page, letting the user pick which app opens it */
     public static void openObservationInOriginalApp(Context context, int observationId) {
         openLink(context, INaturalistService.HOST + "/observations/" + observationId);
     }
 
     /**
-     * Opens a link. For web links, this is done by always showing the app chooser, so the user can pick which app opens it
-     * (iNaturalist, a browser, etc.). The list of apps is built by hand, because with a plain link intent
-     * Android 12+ can skip the chooser and open the link straight in an app that is approved for the domain
-     * (which, in this modded app, is the mod itself).
+     * Opens a link. For web links, this always shows a list of all the apps that can open it (iNaturalist, browsers, etc.),
+     * so the user can pick one. We show our own list instead of Android's chooser, because with a plain link intent
+     * Android 12+ can skip the chooser and open the link straight in an app that is approved for the domain (which, in
+     * this modded app, is the mod itself), and with a list of apps made by us it only shows the first three.
      */
     public static void openLink(Context context, String url) {
         Uri uri = Uri.parse(url.trim()).normalizeScheme();
@@ -72,65 +63,76 @@ public class OriginalAppUtils {
         viewIntent.addCategory(Intent.CATEGORY_BROWSABLE);
 
         PackageManager pm = context.getPackageManager();
-        List<Intent> targets = new ArrayList<>();
+        List<ResolveInfo> targets = new ArrayList<>();
         Set<String> seenPackages = new HashSet<>();
 
         // Apps that can open this specific link
-        addTargets(pm, viewIntent, viewIntent, targets, seenPackages);
+        addTargets(pm, viewIntent, targets, seenPackages);
 
         // All browsers (any web link)
         Intent browserProbe = new Intent(Intent.ACTION_VIEW, Uri.parse("http://www.example.com"));
         browserProbe.addCategory(Intent.CATEGORY_BROWSABLE);
-        addTargets(pm, browserProbe, viewIntent, targets, seenPackages);
+        addTargets(pm, browserProbe, targets, seenPackages);
 
-        // Original iNaturalist app: for observation links, target its observation screen directly, because
-        // Android 12+ hides apps that aren't approved for the link's domain from the chooser
-        if (url.startsWith(INaturalistService.HOST + "/observations/") && seenPackages.add(ORIGINAL_PACKAGE)) {
+        // Original iNaturalist app: for observation links, target its observation screen directly, in case
+        // Android doesn't list it because it isn't approved for the link's domain
+        if (url.startsWith(INaturalistService.HOST + "/observations/")) {
             Intent originalApp = new Intent(viewIntent);
             originalApp.setComponent(new ComponentName(ORIGINAL_PACKAGE, ORIGINAL_PACKAGE + ".ObservationViewerSlider"));
-            targets.add(originalApp);
+            addTargets(pm, originalApp, targets, seenPackages);
         }
 
-        // Well-known apps
-        for (String pkg : KNOWN_PACKAGES) {
-            if (seenPackages.add(pkg)) {
-                Intent intent = new Intent(viewIntent);
-                intent.setPackage(pkg);
-                targets.add(intent);
-            }
-        }
-
-        // Launch each app in its own task, so it doesn't open on top of this app's task
-        for (Intent target : targets) {
-            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        }
-
-        Intent chooser;
         if (targets.isEmpty()) {
-            chooser = Intent.createChooser(viewIntent, context.getString(R.string.open_in_original_inaturalist));
-        } else {
-            chooser = Intent.createChooser(targets.remove(0), context.getString(R.string.open_in_original_inaturalist));
-            if (!targets.isEmpty()) {
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, targets.toArray(new Parcelable[0]));
-            }
+            Toast.makeText(context, R.string.original_inaturalist_not_installed, Toast.LENGTH_LONG).show();
+            return;
         }
 
-        // Show the chooser even if there's only one app to pick
-        chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false);
+        showAppList(context, viewIntent, targets);
+    }
 
-        startActivity(context, chooser);
+    private static void showAppList(Context context, Intent viewIntent, List<ResolveInfo> targets) {
+        PackageManager pm = context.getPackageManager();
+        float density = context.getResources().getDisplayMetrics().density;
+        int iconSize = Math.round(36 * density);
+        int iconPadding = Math.round(16 * density);
+
+        ArrayAdapter<ResolveInfo> adapter = new ArrayAdapter<ResolveInfo>(context, android.R.layout.simple_list_item_1, targets) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                ResolveInfo target = getItem(position);
+                view.setText(target.activityInfo.applicationInfo.loadLabel(pm));
+                Drawable icon = target.activityInfo.applicationInfo.loadIcon(pm);
+                icon.setBounds(0, 0, iconSize, iconSize);
+                view.setCompoundDrawablesRelative(icon, null, null, null);
+                view.setCompoundDrawablePadding(iconPadding);
+                return view;
+            }
+        };
+
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.open_in_original_inaturalist)
+                .setAdapter(adapter, (dialog, which) -> {
+                    ActivityInfo app = targets.get(which).activityInfo;
+                    Intent intent = new Intent(viewIntent);
+                    intent.setComponent(new ComponentName(app.packageName, app.name));
+                    // Launch the app in its own task, so it doesn't open on top of this app's task
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(context, intent);
+                })
+                .show();
     }
 
     private static void startActivity(Context context, Intent intent) {
         try {
             context.startActivity(intent);
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
             Logger.tag(TAG).warn("No app can open the link: " + e);
             Toast.makeText(context, R.string.original_inaturalist_not_installed, Toast.LENGTH_LONG).show();
         }
     }
 
-    private static void addTargets(PackageManager pm, Intent probe, Intent viewIntent, List<Intent> targets, Set<String> seenPackages) {
+    private static void addTargets(PackageManager pm, Intent probe, List<ResolveInfo> targets, Set<String> seenPackages) {
         int flags = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ? PackageManager.MATCH_ALL : 0;
         List<ResolveInfo> infos;
         try {
@@ -142,12 +144,7 @@ public class OriginalAppUtils {
 
         for (ResolveInfo info : infos) {
             if ((info.activityInfo == null) || !info.activityInfo.exported) continue;
-            String pkg = info.activityInfo.packageName;
-            if (!seenPackages.add(pkg)) continue;
-
-            Intent intent = new Intent(viewIntent);
-            intent.setComponent(new ComponentName(pkg, info.activityInfo.name));
-            targets.add(intent);
+            if (seenPackages.add(info.activityInfo.packageName)) targets.add(info);
         }
     }
 }
