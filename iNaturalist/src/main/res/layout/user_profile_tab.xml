@@ -26,16 +26,31 @@
         android:visibility="gone"
         />
 
+    <ImageView
+        android:id="@+id/icon"
+        android:layout_width="24dp"
+        android:layout_height="37dp"
+        android:layout_gravity="center_horizontal"
+        android:paddingTop="8dp"
+        android:scaleType="fitCenter"
+        android:tint="@color/inatapptheme_color"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        />
 
     <TextView
         android:id="@+id/tab_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textColor="#ACACAC"
         android:layout_gravity="center_horizontal"
         android:text="Observations"
         android:paddingBottom="10dp"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:maxLines="1"
+        android:textAllCaps="true"
         />
 
    <View

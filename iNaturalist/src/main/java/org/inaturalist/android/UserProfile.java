@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -30,6 +31,7 @@ import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TabHost;
@@ -58,6 +60,8 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
  	private final static String VIEW_TYPE_OBSERVATIONS = "observations";
 	private final static String VIEW_TYPE_SPECIES = "species";
     private final static String VIEW_TYPE_IDENTIFICATIONS = "identifications";
+    private final static String VIEW_TYPE_CALENDAR = "calendar";
+    private final static String VIEW_TYPE_FAVORITES = "favorites";
     private static final String TAG = "UserProfile";
 
     private static final int NEW_MESSAGE_REQUEST_CODE = 0x1000;
@@ -87,6 +91,10 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
     private ProgressBar mLoadingIdentificationsList;
     private ViewGroup mIdentificationsContainer;
     private TextView mIdentificationsListEmpty;
+
+    private UserCalendarView mCalendarContainer;
+    private UserFavoritesView mFavoritesContainer;
+    @State public int mCalendarYear;
 
     @State(AndroidStateBundlers.JSONListBundler.class) public ArrayList<JSONObject> mObservations;
     @State(AndroidStateBundlers.JSONListBundler.class) public ArrayList<JSONObject> mSpecies;
@@ -242,6 +250,9 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
             }
         });
 
+        mCalendarContainer = findViewById(R.id.calendar_container);
+        mFavoritesContainer = findViewById(R.id.favorites_container);
+
         View.OnClickListener showMore = new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -371,6 +382,7 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
             }
         }
 
+        if (mViewType.equals(VIEW_TYPE_CALENDAR)) mCalendarYear = mCalendarContainer.getYear();
 
         super.onSaveInstanceState(outState);
         Bridge.saveInstanceState(this, outState);
@@ -443,6 +455,8 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
                 mObservationsContainer.setVisibility(View.INVISIBLE);
                 mSpeciesContainer.setVisibility(View.INVISIBLE);
                 mIdentificationsContainer.setVisibility(View.INVISIBLE);
+                mCalendarContainer.setVisibility(View.INVISIBLE);
+                mFavoritesContainer.setVisibility(View.INVISIBLE);
             }
         });
 
@@ -469,6 +483,15 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
         } else if (mViewType.equals(VIEW_TYPE_IDENTIFICATIONS)) {
             selectedTab = 2;
             container = mIdentificationsContainer;
+        } else if (mViewType.equals(VIEW_TYPE_CALENDAR)) {
+            selectedTab = 3;
+            container = mCalendarContainer;
+            if (mUser != null) mCalendarContainer.show(mUser.getString("login"), mCalendarYear);
+            mCalendarYear = 0; // Only needed for restoring the screen
+        } else if (mViewType.equals(VIEW_TYPE_FAVORITES)) {
+            selectedTab = 4;
+            container = mFavoritesContainer;
+            if (mUser != null) mFavoritesContainer.show(mUser.getString("login"));
         }
 
         container.setVisibility(View.VISIBLE);
@@ -481,6 +504,10 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
         tabNameText.setTypeface(null, Typeface.BOLD);
         tabNameText.setTextColor(Color.parseColor("#000000"));
         bottomLine.setVisibility(View.VISIBLE);
+
+        // If there isn't enough room for all tabs, scroll to this one and show a part of the tabs next to it
+        int peek = Math.round(40 * getResources().getDisplayMetrics().density);
+        tab.post(() -> tab.requestRectangleOnScreen(new Rect(-peek, 0, tab.getWidth() + peek, tab.getHeight())));
     }
 
 
@@ -495,6 +522,10 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
                 createTabContent(mApp.getStringResourceByName("species_all_caps", "project_species"), 2000)));
         UserProfile.AddTab(this, this.mTabHost, this.mTabHost.newTabSpec(VIEW_TYPE_IDENTIFICATIONS).setIndicator(
                 createTabContent(mApp.getStringResourceByName("identifications_all_caps", "identifications"), 3000)));
+        UserProfile.AddTab(this, this.mTabHost, this.mTabHost.newTabSpec(VIEW_TYPE_CALENDAR).setIndicator(
+                createIconTabContent(R.string.calendar, R.drawable.calendar)));
+        UserProfile.AddTab(this, this.mTabHost, this.mTabHost.newTabSpec(VIEW_TYPE_FAVORITES).setIndicator(
+                createIconTabContent(R.string.favorites, R.drawable.ic_star_black_24dp)));
 
         mTabHost.getTabWidget().setDividerDrawable(null);
 
@@ -509,6 +540,19 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
         DecimalFormat formatter = new DecimalFormat("#,###,###");
         countText.setText(formatter.format(count));
         tabNameText.setText(tabName);
+
+        // As wide as its name needs (the tabs share any room that's left)
+        view.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
+        return view;
+    }
+
+    // A tab that shows an icon instead of a count
+    private View createIconTabContent(int tabName, int icon) {
+        View view = createTabContent(getString(tabName), 0);
+        ImageView iconView = view.findViewById(R.id.icon);
+        iconView.setImageResource(icon);
+        iconView.setVisibility(View.VISIBLE);
 
         return view;
     }
@@ -723,7 +767,7 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
         new Handler().postDelayed(new Runnable() {
             @Override
             public void run() {
-                ViewGroup containers[] = { mSpeciesContainer, mObservationsContainer, mIdentificationsContainer };
+                ViewGroup containers[] = { mSpeciesContainer, mObservationsContainer, mIdentificationsContainer, mCalendarContainer, mFavoritesContainer };
 
                 for (ViewGroup container: containers) {
                     ViewGroup.LayoutParams params = container.getLayoutParams();

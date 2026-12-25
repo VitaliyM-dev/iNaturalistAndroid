@@ -909,6 +909,34 @@ public class INaturalistServiceImplementation {
                 reply.putExtra(USERNAME, username);
                 LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
 
+            } else if (action.equals(ACTION_GET_USER_CALENDAR)) {
+                String username = intent.getStringExtra(USERNAME);
+                int year = intent.getIntExtra(YEAR, 0);
+
+                Intent reply = new Intent(USER_CALENDAR_RESULT);
+                reply.putExtra(USERNAME, username);
+                reply.putExtra(YEAR, year);
+                try {
+                    reply.putExtra(RESULTS, getUserCalendar(username, year));
+                } finally {
+                    // Always reply, so the screen won't keep on loading
+                    LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
+                }
+
+            } else if (action.equals(ACTION_GET_USER_FAVORITES)) {
+                String username = intent.getStringExtra(USERNAME);
+                int page = intent.getIntExtra(PAGE_NUMBER, 1);
+
+                Intent reply = new Intent(USER_FAVORITES_RESULT);
+                reply.putExtra(USERNAME, username);
+                reply.putExtra(PAGE_NUMBER, page);
+                try {
+                    reply.putExtra(RESULTS, getUserFavorites(username, page));
+                } finally {
+                    // Always reply, so the screen won't keep on loading
+                    LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
+                }
+
             } else if (action.equals(ACTION_SEARCH_USER_OBSERVATIONS)) {
                 String query = intent.getStringExtra(QUERY);
                 SerializableJSONArray observations = searchUserObservation(query);
@@ -4396,6 +4424,68 @@ public class INaturalistServiceImplementation {
         try {
             return json.getJSONObject(0);
         } catch (JSONException e) {
+            Logger.tag(TAG).error(e);
+            return null;
+        }
+    }
+
+    // Returns the number of observations for each day of the year (e.g. { "2026-12-25": 3 }), or null in case of an error
+    private BetterJSONObject getUserCalendar(String username, int year) throws AuthenticationException {
+        String url = String.format(Locale.ENGLISH, "%s/observations/histogram?user_id=%s&date_field=observed&interval=day&d1=%d-01-01&d2=%d-12-31&spam=false",
+                API_HOST, Uri.encode(username), year, year);
+        JSONArray json = get(url);
+        JSONObject response = json != null ? json.optJSONObject(0) : null;
+        JSONObject results = response != null ? response.optJSONObject("results") : null;
+        JSONObject days = results != null ? results.optJSONObject("day") : null;
+
+        return days != null ? new BetterJSONObject(days) : null;
+    }
+
+    // Returns a page of the observations this user has faved (latest favorite first), or null in case of an error
+    private BetterJSONObject getUserFavorites(String username, int page) throws AuthenticationException {
+        // The API can't search by who faved an observation, so take the IDs from the website's (public) favorites page
+        FavoritesPage favorites = FavoritesPage.parse(getWebPage(HOST + "/faves/" + Uri.encode(username) + "?page=" + page));
+        if (favorites == null) return null;
+
+        JSONArray results = new JSONArray();
+
+        if (!favorites.observationIds.isEmpty()) {
+            JSONArray json = get(API_HOST + "/observations?id=" + StringUtils.join(favorites.observationIds, ",") +
+                    "&per_page=" + favorites.observationIds.size() + "&locale=" + mApp.getPrefLocale());
+            JSONObject response = json != null ? json.optJSONObject(0) : null;
+            JSONArray observations = response != null ? response.optJSONArray("results") : null;
+            if (observations == null) return null;
+
+            // Keep the order of the favorites page
+            Map<Integer, JSONObject> observationsById = new HashMap<>();
+            for (int i = 0; i < observations.length(); i++) {
+                JSONObject observation = observations.optJSONObject(i);
+                if (observation != null) observationsById.put(observation.optInt("id"), observation);
+            }
+            for (Integer id : favorites.observationIds) {
+                JSONObject observation = observationsById.get(id);
+                if (observation != null) results.put(ObservationUtils.getMinimalObservation(observation));
+            }
+        }
+
+        BetterJSONObject pageResults = new BetterJSONObject();
+        pageResults.put("results", results);
+        pageResults.put(HAS_MORE, favorites.hasMore);
+        return pageResults;
+    }
+
+    // Returns the HTML of a public web page, or null in case of an error
+    private String getWebPage(String url) {
+        Request request = new Request.Builder()
+                .addHeader("User-Agent", getUserAgent(mApp))
+                .addHeader("Accept", "text/html")
+                .url(url)
+                .build();
+
+        try (Response response = sHttpClient.newCall(request).execute()) {
+            Logger.tag(TAG).debug("Response: " + response.code() + " for " + url);
+            return response.isSuccessful() && (response.body() != null) ? response.body().string() : null;
+        } catch (IOException e) {
             Logger.tag(TAG).error(e);
             return null;
         }

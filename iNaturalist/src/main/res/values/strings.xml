@@ -1328,4 +1328,17 @@
     <string name="cannot_find_default_camera">Couldn\'t find a default camera to take photos with - please contact support</string>
     <string name="please_click_link_to_confirm_email">Please click the link in your email to confirm your email on iNaturalist.</string>
     <string name="click_to_resend_confirmation_email">Click here to resend a confirmation email.</string>
+    <string name="calendar">Calendar</string>
+    <string name="favorites">Favorites</string>
+    <string name="previous_year">Previous year</string>
+    <string name="next_year">Next year</string>
+    <string name="no_favorites_yet">No favorites yet</string>
+    <string name="couldnt_load_favorites">Couldn\'t load the favorites</string>
+    <string name="couldnt_load_favorites_tap_to_retry">Couldn\'t load the favorites. Tap to try again.</string>
+    <string name="couldnt_load_calendar">Couldn\'t load the calendar</string>
+    <string name="couldnt_load_calendar_tap_to_retry">Couldn\'t load the calendar. Tap to try again.</string>
+    <plurals name="x_observations">
+        <item quantity="one">%1$s observation</item>
+        <item quantity="other">%1$s observations</item>
+    </plurals>
 </resources>
