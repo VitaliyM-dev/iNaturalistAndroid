@@ -77,6 +77,7 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
 	@State(AndroidStateBundlers.BetterJSONListBundler.class) public List<BetterJSONObject> mTaxonSuggestions;
     @State(AndroidStateBundlers.BetterJSONObjectBundler.class) public BetterJSONObject mTaxonCommonAncestor;
     private TaxonSuggestionsReceiver mTaxonSuggestionsReceiver;
+    private String mTaxonSuggestionsUUID; // Identifies the latest suggestions request
     @State public String mObsPhotoFilename;
     @State public String mObsPhotoUrl;
     @State public double mLatitude;
@@ -223,18 +224,23 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
     private class TaxonSuggestionsReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            BaseFragmentActivity.safeUnregisterReceiver(mTaxonSuggestionsReceiver, TaxonSuggestionsActivity.this);
+            String uuid = intent.getStringExtra(INaturalistService.UUID);
 
-            String obsUrl = intent.getStringExtra(INaturalistService.OBS_PHOTO_URL);
-            String obsFilename = intent.getStringExtra(INaturalistService.OBS_PHOTO_FILENAME);
-
-            if ((obsUrl != null && mObsPhotoUrl != null && !obsUrl.equals(mObsPhotoUrl)) || (obsFilename != null && mObsPhotoFilename != null && !obsFilename.equals(mObsPhotoFilename))) {
+            if ((uuid == null) || (!uuid.equals(mTaxonSuggestionsUUID))) {
+                // Results of an older request (e.g. user has since moved to another photo) - ignore
+                // them, but keep listening for the results of the latest request
+                Logger.tag(TAG).debug(String.format("Suggestions UUID mismatch %s - %s", uuid, mTaxonSuggestionsUUID));
                 return;
             }
+
+            BaseFragmentActivity.safeUnregisterReceiver(mTaxonSuggestionsReceiver, TaxonSuggestionsActivity.this);
 
             BetterJSONObject resultsObject = (BetterJSONObject) intent.getSerializableExtra(INaturalistService.TAXON_SUGGESTIONS);
 
             if (resultsObject == null) {
+                // Connection error
+                mNoNetwork.setVisibility(View.VISIBLE);
+                mLoadingSuggestions.setVisibility(View.GONE);
                 return;
             }
 
@@ -524,6 +530,8 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
     private void getTaxonSuggestions() {
         if (mSearchFilters == null) return;
 
+        mNoNetwork.setVisibility(View.GONE);
+
         // Get taxon suggestions
         BetterJSONObject cachedResults = null;
 
@@ -538,7 +546,8 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
 
 
         if (cachedResults != null) {
-            // Load cached results instead
+            // Load cached results instead (and ignore any request still in progress)
+            mTaxonSuggestionsUUID = null;
             loadTaxonSuggestionsFromResultsObject(cachedResults);
             return;
         }
@@ -555,6 +564,8 @@ public class TaxonSuggestionsActivity extends AppCompatActivity {
         serviceIntent.putExtra(INaturalistService.LATITUDE, mLatitude);
         serviceIntent.putExtra(INaturalistService.OBSERVED_ON, mObservedOn);
         serviceIntent.putExtra(INaturalistService.SUGGESTION_SOURCE, mSuggestionSource);
+        mTaxonSuggestionsUUID = UUID.randomUUID().toString();
+        serviceIntent.putExtra(INaturalistService.UUID, mTaxonSuggestionsUUID);
 
         if (mSearchFilters.taxon != null) {
             serviceIntent.putExtra(INaturalistService.TAXON_ID, mSearchFilters.taxon.optInt("id"));

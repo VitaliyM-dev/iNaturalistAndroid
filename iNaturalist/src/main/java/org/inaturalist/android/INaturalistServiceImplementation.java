@@ -675,6 +675,7 @@ public class INaturalistServiceImplementation {
                 reply.putExtra(TAXON_SUGGESTIONS, taxonSuggestions);
                 reply.putExtra(OBS_PHOTO_URL, obsUrl);
                 reply.putExtra(OBS_PHOTO_FILENAME, obsFilename);
+                reply.putExtra(UUID, intent.getStringExtra(UUID));
                 LocalBroadcastManager.getInstance(mContext).sendBroadcast(reply);
 
             } else if (action.equals(ACTION_GET_TAXON_NEW)) {
