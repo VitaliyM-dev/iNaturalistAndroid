@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/favorites_swipe_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <org.inaturalist.android.GridViewExtended
+            android:id="@+id/favorites_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:horizontalSpacing="3dp"
+            android:numColumns="3"
+            android:paddingTop="5dp"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="3dp" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <ProgressBar
+        android:id="@+id/favorites_loading"
+        style="@style/ProgressBarLargeiNatAppTheme"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="80dp" />
+
+    <ProgressBar
+        android:id="@+id/favorites_loading_more"
+        style="@style/ProgressBarSmalliNatAppTheme"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:id="@+id/favorites_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:paddingStart="42dp"
+        android:paddingTop="100dp"
+        android:paddingEnd="42dp"
+        android:paddingBottom="40dp"
+        android:textColor="#8a000000"
+        android:textSize="18sp" />
+</merge>

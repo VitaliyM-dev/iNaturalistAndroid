@@ -293,6 +293,8 @@ public class INaturalistService extends IntentService {
     public static final String HISTOGRAM_RESULT = "histogram_result";
     public static final String POPULAR_FIELD_VALUES_RESULT = "popular_field_values_result";
     public static final String USER_OBSERVATIONS_RESULT = "user_observations_result";
+    public static final String USER_CALENDAR_RESULT = "user_calendar_result";
+    public static final String USER_FAVORITES_RESULT = "user_favorites_result";
     public static final String USER_SEARCH_OBSERVATIONS_RESULT = "user_search_observations_result";
     public static final String OBSERVATION_JSON_RESULT = "observation_json_result";
     public static final String SUCCESS = "success";
@@ -418,6 +420,8 @@ public class INaturalistService extends IntentService {
 
     public static final String SYNC_ERRORS = "sync_errors";
     public static final String PAGE_NUMBER = "page_number";
+    public static final String HAS_MORE = "has_more";
+    public static final String YEAR = "year";
     public static final String PAGE_SIZE = "page_size";
     public static final String TAXON_IDS = "taxon_ids";
     public static final String ID = "id";
@@ -577,6 +581,8 @@ public class INaturalistService extends IntentService {
     public static String ACTION_GET_TOP_IDENTIFIERS = "action_get_top_identifiers";
     public static String ACTION_VIEWED_UPDATE = "viewed_update";
     public static String ACTION_GET_USER_OBSERVATIONS = "get_user_observations";
+    public static String ACTION_GET_USER_CALENDAR = "get_user_calendar";
+    public static String ACTION_GET_USER_FAVORITES = "get_user_favorites";
     public static String ACTION_GET_RECOMMENDED_MISSIONS = "get_recommended_missions";
     public static String ACTION_GET_MISSIONS_BY_TAXON = "get_missions_by_taxon";
     public static String ACTION_SEARCH_USER_OBSERVATIONS = "search_user_observations";

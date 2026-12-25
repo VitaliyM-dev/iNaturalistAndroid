@@ -119,6 +119,14 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
     private final static String VIEW_TYPE_OBSERVATIONS = "observations";
 	private final static String VIEW_TYPE_SPECIES = "species";
     private final static String VIEW_TYPE_IDENTIFICATIONS = "identifications";
+    private final static String VIEW_TYPE_CALENDAR = "calendar";
+    private final static String VIEW_TYPE_FAVORITES = "favorites";
+    private static final int CALENDAR_TAB = 3;
+    private static final int FAVORITES_TAB = 4;
+
+    private UserCalendarView mCalendarView;
+    private UserFavoritesView mFavoritesView;
+    @State public int mCalendarYear;
 
     private ProgressBar mLoadingIdentifications;
     private TextView mIdentificationsEmpty;
@@ -943,10 +951,13 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         }
 
         triggerSyncIfNeeded();
+        refreshCalendarAndFavorites();
     }
     
     @Override
     protected void onSaveInstanceState(@NotNull Bundle outState) {
+        if (VIEW_TYPE_CALENDAR.equals(mViewType) && (mCalendarView != null)) mCalendarYear = mCalendarView.getYear();
+
         super.onSaveInstanceState(outState);
         Bridge.saveInstanceState(this, outState);
     }
@@ -1055,6 +1066,10 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
     private void refreshGridListMenuIcon() {
         if ((mMenu != null) && (!mMultiSelectionMode)) {
             int index = mViewPager.getCurrentItem();
+            // The calendar and favorites tabs don't have a list view
+            mMenu.getItem(0).setVisible(index < mIsGrid.length);
+            if (index >= mIsGrid.length) return;
+
             if (!mIsGrid[index]) {
                 mMenu.getItem(0).setIcon(R.drawable.grid_view_gray);
             } else {
@@ -1181,7 +1196,7 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
     }
 
     public class ObservationsPageAdapter extends PagerAdapter {
-        final int PAGE_COUNT = 3;
+        static final int PAGE_COUNT = 5;
         private Context mContext;
 
         ObservationsPageAdapter(Context context) {
@@ -1196,6 +1211,16 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         @NotNull
         @Override
         public Object instantiateItem(@NotNull ViewGroup collection, int position) {
+            if (position == CALENDAR_TAB) {
+                mCalendarView = new UserCalendarView(mContext);
+                collection.addView(mCalendarView);
+                return mCalendarView;
+            } else if (position == FAVORITES_TAB) {
+                mFavoritesView = new UserFavoritesView(mContext);
+                collection.addView(mFavoritesView);
+                return mFavoritesView;
+            }
+
             LayoutInflater inflater = LayoutInflater.from(mContext);
             ViewGroup layout = (ViewGroup) inflater.inflate(R.layout.observations_list_grid, collection, false);
 
@@ -1694,7 +1719,33 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         countText.setText(formatter.format(count));
         tabNameText.setText(tabName);
 
+        // Share the width of the screen, but let the tabs scroll if their names need more room than that
+        view.setMinimumWidth(getResources().getDisplayMetrics().widthPixels / ObservationsPageAdapter.PAGE_COUNT);
+
         return view;
+    }
+
+    // A tab that shows an icon instead of a count
+    private View createIconTabContent(int tabName, int icon) {
+        View view = createTabContent(getString(tabName), 0);
+        view.findViewById(R.id.count).setVisibility(View.GONE);
+        ImageView iconView = view.findViewById(R.id.icon);
+        iconView.setImageResource(icon);
+        iconView.setVisibility(View.VISIBLE);
+
+        return view;
+    }
+
+    // The calendar and favorites are only loaded when their tab is opened
+    private void refreshCalendarAndFavorites() {
+        String username = mApp.currentUserLogin();
+
+        if (VIEW_TYPE_CALENDAR.equals(mViewType) && (mCalendarView != null)) {
+            mCalendarView.show(username, mCalendarYear);
+            mCalendarYear = 0; // Only needed for restoring the screen
+        } else if (VIEW_TYPE_FAVORITES.equals(mViewType) && (mFavoritesView != null)) {
+            mFavoritesView.show(username);
+        }
     }
 
     // Tabs Creation
@@ -1702,7 +1753,7 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         mTabLayout = findViewById(R.id.tabs);
         mViewPager = findViewById(R.id.view_pager);
 
-        mViewPager.setOffscreenPageLimit(3); // So we wouldn't have to recreate the views every time
+        mViewPager.setOffscreenPageLimit(4); // So we wouldn't have to recreate the views every time
         ObservationsPageAdapter adapter = new ObservationsPageAdapter(this);
         mViewPager.setAdapter(adapter);
         mTabLayout.setupWithViewPager(mViewPager);
@@ -1710,6 +1761,8 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
         addTab(0, createTabContent(mApp.getStringResourceByName("observations_all_caps", "project_observations"), 1000));
         addTab(1, createTabContent(mApp.getStringResourceByName("species_all_caps", "project_species"), 2000));
         addTab(2, createTabContent(mApp.getStringResourceByName("identifications_all_caps", "identifications"), 3000));
+        addTab(CALENDAR_TAB, createIconTabContent(R.string.calendar, R.drawable.calendar));
+        addTab(FAVORITES_TAB, createIconTabContent(R.string.favorites, R.drawable.ic_star_black_24dp));
 
         TabLayout.OnTabSelectedListener tabListener = new TabLayout.OnTabSelectedListener() {
             @Override
@@ -1750,6 +1803,12 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
             @Override
             public void onPageSelected(int position) {
                 switch (position) {
+                    case CALENDAR_TAB:
+                        mViewType = VIEW_TYPE_CALENDAR;
+                        break;
+                    case FAVORITES_TAB:
+                        mViewType = VIEW_TYPE_FAVORITES;
+                        break;
                     case 2:
                         mViewType = VIEW_TYPE_IDENTIFICATIONS;
                         break;
@@ -1763,6 +1822,7 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
                 }
 
                 refreshGridListMenuIcon();
+                refreshCalendarAndFavorites();
             }
 
             @Override
@@ -1784,6 +1844,12 @@ public class ObservationListActivity extends BaseFragmentActivity implements INo
                 break;
             case VIEW_TYPE_IDENTIFICATIONS:
                 tabListener.onTabSelected(mTabLayout.getTabAt(2));
+                break;
+            case VIEW_TYPE_CALENDAR:
+                tabListener.onTabSelected(mTabLayout.getTabAt(CALENDAR_TAB));
+                break;
+            case VIEW_TYPE_FAVORITES:
+                tabListener.onTabSelected(mTabLayout.getTabAt(FAVORITES_TAB));
                 break;
         }
     }

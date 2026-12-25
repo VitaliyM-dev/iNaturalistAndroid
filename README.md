@@ -33,6 +33,11 @@ All of these show in the filter summary bar on the Explore screen, and **Reset f
 - The observation location screen shows the elevation when the location is public.
 - Elevation comes from the free [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) data set.
 
+### Calendar and Favorites tabs
+Both are on user profiles and on My Observations, next to the Identifications tab:
+- **Calendar** shows on which days of a year the user observed something, like the website's calendar page. Days with more observations are darker green. Use the arrows or tap the year to change it, and tap a day to see its observations in Explore.
+- **Favorites** shows the observations the user has faved, latest first. The iNaturalist API doesn't offer this list, so the app reads it from the user's public favorites page on the website.
+
 ### My Observations
 - A green **RG** badge marks research-grade observations, in both grid and list view.
 - The Observations tab opens in **grid view** by default. The grid/list button in the top bar still switches between them.
