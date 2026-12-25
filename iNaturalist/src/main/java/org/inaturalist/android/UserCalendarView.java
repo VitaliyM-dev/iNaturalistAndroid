@@ -49,6 +49,7 @@ public class UserCalendarView extends FrameLayout {
     private static final String TAG = "UserCalendarView";
 
     private static final int FIRST_YEAR = 1950; // Same as on the website
+    private static final int MONTHS_IN_YEAR = 12;
     private static final int DAYS_IN_WEEK = 7;
     private static final int MAX_WEEKS_IN_MONTH = 6;
     private static final int MAX_SHADE_COUNT = 50; // Days with at least this many observations get the darkest shade
@@ -272,12 +273,11 @@ public class UserCalendarView extends FrameLayout {
     }
 
 
-    /** The months of the current year, latest first */
+    /** The months of the shown year, January first (like on the website) */
     private class MonthsAdapter extends RecyclerView.Adapter<MonthHolder> {
         @Override
         public int getItemCount() {
-            Calendar today = Calendar.getInstance();
-            return mYear == today.get(Calendar.YEAR) ? today.get(Calendar.MONTH) + 1 : 12;
+            return MONTHS_IN_YEAR;
         }
 
         @NonNull
@@ -288,7 +288,7 @@ public class UserCalendarView extends FrameLayout {
 
         @Override
         public void onBindViewHolder(@NonNull MonthHolder holder, int position) {
-            holder.bind(getItemCount() - 1 - position);
+            holder.bind(position);
         }
     }
 
