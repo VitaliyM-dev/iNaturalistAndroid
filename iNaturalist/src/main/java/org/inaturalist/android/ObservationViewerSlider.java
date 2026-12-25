@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -167,6 +168,9 @@ public class ObservationViewerSlider extends AppCompatActivity {
         onActivityResult(result.requestCode, result.resultCode, result.data);
     }
 
+    // The key FragmentStatePagerAdapter uses for the saved states of the pages that aren't alive anymore
+    private static final String PAGER_SAVED_STATES_KEY = "states";
+
     private class ScreenSlidePagerAdapter extends FragmentStatePagerAdapter {
         private Cursor mCursor;
         private boolean mIsReadOnly;
@@ -321,6 +325,17 @@ public class ObservationViewerSlider extends AppCompatActivity {
         public void destroyItem(ViewGroup container, int position, Object object) {
             super.destroyItem(container, position, object);
             mFragmentsByPositions.remove(position);
+        }
+
+        @Override
+        public Parcelable saveState() {
+            // The base class also saves the view state of every page that was swiped past (~15KB each). After a few
+            // dozen observations that's more than Android allows an activity to save, and it kills the app (with a
+            // TransactionTooLargeException) when another screen is opened. Pages reload their observation anyway,
+            // so only keep the pages that are currently alive (their state is saved by the fragment manager).
+            Parcelable state = super.saveState();
+            if (state instanceof Bundle) ((Bundle) state).remove(PAGER_SAVED_STATES_KEY);
+            return state;
         }
 
         public int getObsPosition(Uri uri) {
