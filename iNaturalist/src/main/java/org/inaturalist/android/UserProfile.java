@@ -505,8 +505,9 @@ public class UserProfile extends AppCompatActivity implements TabHost.OnTabChang
         tabNameText.setTextColor(Color.parseColor("#000000"));
         bottomLine.setVisibility(View.VISIBLE);
 
-        // Make sure the whole tab is visible, if there isn't enough room for all of them
-        tab.post(() -> tab.requestRectangleOnScreen(new Rect(0, 0, tab.getWidth(), tab.getHeight())));
+        // If there isn't enough room for all tabs, scroll to this one and show a part of the tabs next to it
+        int peek = Math.round(40 * getResources().getDisplayMetrics().density);
+        tab.post(() -> tab.requestRectangleOnScreen(new Rect(-peek, 0, tab.getWidth() + peek, tab.getHeight())));
     }
 
 
